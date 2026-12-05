@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.5.4';
+const GAME_VER = '1.5.5';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -250,6 +250,7 @@ function toast(msg){ toasts.push({msg, age:0}); }
 function clearFx(){ parts.length = 0; toasts.length = 0; }
 
 /* ---------- layout ---------- */
+const GEN_MARGIN = 116;
 const CARD = [{w:152,h:182},{w:136,h:164},{w:122,h:148},{w:110,h:134},{w:100,h:122}];
 const ROWY = [300, 512, 716, 906, 1076];
 const SLOT = [170, 150, 134, 122, 112];
@@ -284,7 +285,7 @@ function layout(){
     }
     const cardW = CARD[Math.min(g, CARD.length-1)].w;
     const nUnits = units.reduce((s,u)=>s+u.ids.length,0);
-    rowScale[g] = clamp((W-36)/(nUnits*cardW*1.12), 0.5, 1);
+    rowScale[g] = clamp((W-46-GEN_MARGIN)/(nUnits*cardW*1.12), 0.42, 1);
     const slot = Math.min(SLOT[Math.min(g, SLOT.length-1)], cardW*rowScale[g]*1.12);
     const gi = Math.max(0, present.indexOf(g));
     const nR = present.length;
@@ -306,7 +307,16 @@ function layout(){
         cur.units.forEach(u=>u.ids.forEach(id=>{ pos[id].x += shift; }));
       }
     }
-    st.members.forEach(m=>{ if (pos[m.id]) pos[m.id].x = clamp(pos[m.id].x, 56, W-56); });
+    const rowList = st.members.filter(m=>m.gen===g && pos[m.id]);
+    if (rowList.length){
+      const hw = m => CARD[Math.min(m.gen,CARD.length-1)].w*(rowScale[m.gen]||1)/2;
+      const minL = Math.min.apply(null, rowList.map(m=>pos[m.id].x-hw(m)));
+      const maxR = Math.max.apply(null, rowList.map(m=>pos[m.id].x+hw(m)));
+      let rshift = 0;
+      if (minL < GEN_MARGIN+2) rshift = GEN_MARGIN+2-minL;
+      else if (maxR > W-46) rshift = W-46-maxR;
+      if (rshift) rowList.forEach(m=>{ pos[m.id].x += rshift; });
+    }
   }
   return pos;
 }
@@ -750,23 +760,16 @@ function drawCard(m, i){
 const GEN_LABEL = ['الجيل الأول','الجيل الثاني','الجيل الثالث','الجيل الرابع','الجيل الخامس'];
 function drawGenLabels(){
   const rows = {};
-  st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return;
-    const c = cardOf(m.gen);
-    rows[m.gen] = Math.max(rows[m.gen]||0, p.y + c.h*(rowScale[m.gen]||1)/2);
-  });
-  const keys = Object.keys(rows).map(Number).sort((a,b)=>a-b);
-  keys.forEach((g,i)=>{
-    const y = rows[g] + 20;
-    if (i < keys.length-1){
-      const nx = st.members.find(m=>m.gen===keys[i+1]);
-      const np = nx ? pos[nx.id] : null;
-      if (np && y > np.y - cardOf(keys[i+1]).h/2 - 14) return;
-    } else if (y > 1160) return;
+  st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return; rows[m.gen] = p.y; });
+  Object.keys(rows).map(Number).sort((a,b)=>a-b).forEach(g=>{
+    const y = rows[g];
+    if (y > 1150 || y < 250) return;
     const lb = GEN_LABEL[Math.min(g, GEN_LABEL.length-1)];
     ctx.font = 'bold 14px "Segoe UI", Tahoma, Arial, sans-serif';
-    const lw = ctx.measureText(lb).width + 22;
-    ctx.fillStyle = 'rgba(255,252,244,.72)'; rr(34, y-13, lw, 26, 13); ctx.fill();
-    text(lb, 34 + lw/2, y, 14, '#8a7360');
+    const lw = Math.min(GEN_MARGIN-14, ctx.measureText(lb).width + 22);
+    ctx.fillStyle = 'rgba(255,252,244,.9)'; rr(16, y-13, lw, 26, 13); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,90,70,.2)'; ctx.lineWidth = 1.5; ctx.stroke();
+    fitText(lb, 16 + lw/2, y, 14, '#8a7360', 'center', lw-10);
   });
 }
 function drawTree(){
