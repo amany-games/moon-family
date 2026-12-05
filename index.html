@@ -16,7 +16,7 @@
 <canvas id="g" width="720" height="1280"></canvas>
 <script src="game.js"></script>
 <script>
-if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function(){}); }
+if ('serviceWorker' in navigator) { var had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', function(){ if (had && !window.__rl){ window.__rl = 1; location.reload(); } }); navigator.serviceWorker.register('sw.js').catch(function(){}); }
 </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const VERSION = '1.10.0';
+const VERSION = '1.10.1';
 const CACHE = 'moonfam-' + VERSION;
 const FILES = [
   './', './index.html', './game.js', './manifest.json',
@@ -15,15 +15,21 @@ const FILES = [
   './assets/icon192.png', './assets/icon512.png'
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f=>fetch(new Request(f,{cache:'reload'})).then(r=>{ if(!r.ok) throw new Error(f); return c.put(f,r); })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  const code = e.request.mode==='navigate' || /\.(html|js|json)$/.test(url.pathname) || url.pathname.endsWith('/');
+  if (code){
+    e.respondWith(fetch(new Request(e.request,{cache:'no-cache'})).then(resp => {
+      const copy = resp.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return resp;
+    }).catch(() => caches.match(e.request, {ignoreSearch:true})));
+    return;
+  }
   e.respondWith(caches.match(e.request, {ignoreSearch:true}).then(r => r || fetch(e.request).then(resp => {
-    const copy = resp.clone();
-    caches.open(CACHE).then(c => c.put(e.request, copy));
-    return resp;
+    const copy = resp.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return resp;
   }).catch(() => r)));
 });
