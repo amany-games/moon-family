@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.5.2';
+const GAME_VER = '1.5.3';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -377,12 +377,21 @@ function babyNameCands(gender){
   while (out.length < 3) out.push(pool[out.length]);
   return out;
 }
+function nextBabyGender(coupleId){
+  const kids = st.members.filter(m=>m.parentCouple);
+  const boys = kids.filter(m=>m.gender!=='f').length;
+  const girls = kids.filter(m=>m.gender==='f').length;
+  const r = Math.random();
+  if (girls >= boys+1) return r < 0.72 ? 'm' : 'f';
+  if (boys >= girls+1) return r < 0.72 ? 'f' : 'm';
+  return r < 0.5 ? 'm' : 'f';
+}
 function openBaby(coupleId){
   const c = st.couples.find(x=>x.id===coupleId); if (!c) return;
   const cost = babyCost(coupleId);
   if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز للبيبي'); return; }
   ui.candCouple = coupleId;
-  ui.babyGender = Math.random()<0.5 ? 'm' : 'f';
+  ui.babyGender = nextBabyGender(coupleId);
   ui.nameCands = babyNameCands(ui.babyGender);
   openSheet('name');
 }
@@ -686,6 +695,16 @@ function drawCard(m, i){
   const lvW = Math.max(w*0.24, ctx.measureText(lvTxt).width + 16);
   ctx.fillStyle='#f5c85e'; rr(w/2-6-lvW, -h/2+6, lvW, lvH, lvH/2); ctx.fill();
   text(lvTxt, w/2-6-lvW/2, -h/2+6+lvH/2, Math.round(ageSize*1.05), '#7a5a1a');
+  const stgCard = stageOf(m.age).id;
+  if (!m.job && (stgCard==='baby' || stgCard==='child' || stgCard==='teen')){
+    const jn = m.gender==='f' ? 'بنت' : 'ولد';
+    ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+    const jw = Math.min(w*0.62, ctx.measureText(jn).width + 22);
+    const jy = h/2 - lvH*0.86 - 6;
+    ctx.fillStyle = m.gender==='f' ? 'rgba(255,214,228,.95)' : 'rgba(206,230,255,.95)';
+    rr(-w/2+6, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
+    text(jn, -w/2+6+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), m.gender==='f' ? '#a04a68' : '#3f5f8a');
+  }
   if (m.job && JOBS[m.job]){
     const jn = JOBS[m.job].name;
     ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
@@ -854,7 +873,7 @@ function drawMemberSheet(){
   ctx.fillStyle = frameColor(m); rr(W/2-96, by+80, 192, 192, 24); ctx.fill();
   drawPortrait(m, W/2, by+176, 82, (m._blinkUntil||0)>NOW);
   text(m.name, W/2, by+296, 31, '#4a3b32');
-  const jobName = m.job && JOBS[m.job] ? JOBS[m.job].name : 'من غير شغل';
+  const jobName = m.job && JOBS[m.job] ? JOBS[m.job].name : (stg.id==='baby'||stg.id==='child'||stg.id==='teen' ? (m.gender==='f'?'بنت':'ولد') : 'من غير شغل');
   text(stg.label+' • '+an(m.age)+' سنة • '+jobName, W/2, by+330, 20, '#6a5546', 'center', 'normal');
   // two stats
   const statRow = (label, val, color, ry, id, gain) => {
