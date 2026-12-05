@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.5.1';
+const GAME_VER = '1.5.2';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -463,7 +463,7 @@ function advanceStory(){
 
 /* ---------- draw helpers ---------- */
 function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function text(s,x,y,size,color,align,weight){ ctx.fillStyle=color||'#4a3b32'; ctx.font=(weight||'bold')+' '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign=align||'center'; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
+function text(s,x,y,size,color,align,weight){ ctx.direction='rtl'; ctx.fillStyle=color||'#4a3b32'; ctx.font=(weight||'bold')+' '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign=align||'center'; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
 function coinIcon(x,y,r){ ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.strokeStyle='#c9962e'; ctx.lineWidth=2.5; ctx.stroke(); text('ج',x,y+1,r*1.05,'#8a6420'); }
 function gemIcon(x,y,s){ ctx.fillStyle='#8ed7f5'; ctx.beginPath(); ctx.moveTo(x,y-s); ctx.lineTo(x+s*.8,y); ctx.lineTo(x,y+s); ctx.lineTo(x-s*.8,y); ctx.closePath(); ctx.fill(); ctx.strokeStyle='#4fa8cf'; ctx.lineWidth=2; ctx.stroke(); }
 function crownIcon(x,y,s){ ctx.fillStyle='#f0c14b'; ctx.strokeStyle='#b98a1e'; ctx.lineWidth=2.5;
@@ -1092,12 +1092,8 @@ function drawStorySheet(){
   ctx.fillStyle='rgba(255,248,238,.97)'; rr(48, 190, W-96, 200, 28); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.3)'; ctx.lineWidth=3; ctx.stroke();
   text(speaker, W/2, 226, 24, '#b95d78');
-  const words = msg.split(' ');
-  let l1='', l2='', l3='';
-  words.forEach(w=>{ if ((l1+' '+w).length < 26) l1 = (l1+' '+w).trim(); else if ((l2+' '+w).length < 26) l2 = (l2+' '+w).trim(); else l3 = (l3+' '+w).trim(); });
-  text(l1, W/2, 272, 25, '#4a3b32');
-  if (l2) text(l2, W/2, 310, 25, '#4a3b32');
-  if (l3) text(l3, W/2, 348, 25, '#4a3b32');
+  const fs2 = clamp(Math.round(25 - Math.max(0, msg.length-30)*0.25), 15, 25);
+  text(msg, W/2, 300, fs2, '#4a3b32');
   const members = st.members.slice(0,2);
   members.forEach((m,i)=>{
     const px = i===0 ? 170 : W-170;
@@ -1119,7 +1115,7 @@ function drawSetSheet(){
   const stats = [
     ['عدد أفراد العيلة', an(st.members.length)],
     ['إجمالي الثروة', fmt(wealth())],
-    ['لفلك', 'لفل '+an(playerLv())+' • '+playerTitle()],
+    ['لفلك', 'لفل '+an(playerLv())+' · '+playerTitle()],
     ['عدد الأجيال', an(maxGen()+1)],
     ['فصول القصة', an(st.story.done.length)+' / '+an(STORY.length)],
   ];
