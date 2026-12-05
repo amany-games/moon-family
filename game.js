@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.6.0';
+const GAME_VER = '1.7.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -302,6 +302,10 @@ function clearFx(){ parts.length = 0; toasts.length = 0; }
 
 /* ---------- layout ---------- */
 const GEN_MARGIN = 116;
+const TREE_TOP = 252, TREE_BOTTOM = 1146, ROW_GAP = 26;
+const AREA = { x:16, y:246, w:W-32, h:1146-246 };
+const view = { s:1, ox:0, oy:0 };
+const cam = { k:1, dx:0, dy:0 };
 const CARD = [{w:152,h:182},{w:136,h:164},{w:122,h:148},{w:110,h:134},{w:100,h:122}];
 const ROWY = [300, 512, 716, 906, 1076];
 const SLOT = [170, 150, 134, 122, 112];
@@ -313,62 +317,64 @@ function layout(){
   const gens = [];
   st.members.forEach(m=>{ (gens[m.gen]=gens[m.gen]||[]).push(m); });
   const present = gens.map((l,i)=>l&&l.length?i:-1).filter(i=>i>=0);
-  for (let g=0; g<gens.length; g++){
-    const list = gens[g]; if (!list || !list.length) continue;
+  const availW = W - 46 - GEN_MARGIN;
+  let cursor = TREE_TOP;
+  present.forEach(g=>{
+    const list = gens[g];
     const used = {}; const units = [];
     list.forEach(m=>{
       if (used[m.id]) return;
       const sp = m.spouseId ? list.find(x=>x.id===m.spouseId) : null;
-      if (sp && !used[sp.id]) { used[m.id]=1; used[sp.id]=1; units.push({ids:[m.id, sp.id], coupleId:m.coupleId}); }
-      else { used[m.id]=1; units.push({ids:[m.id], coupleId:null}); }
+      if (sp && !used[sp.id]) { used[m.id]=1; used[sp.id]=1; units.push({ids:[m.id, sp.id]}); }
+      else { used[m.id]=1; units.push({ids:[m.id]}); }
     });
-    let groups = [];
-    if (g===0) groups = [{ anchor:360, units }];
-    else {
-      const byParent = {};
-      units.forEach(u=>{ const m = byId(u.ids[0]); const key = m.parentCouple ? String(m.parentCouple) : 'x'+u.ids[0]; (byParent[key]=byParent[key]||[]).push(u); });
-      Object.keys(byParent).forEach(key=>{
-        let anchor = 360;
-        const c = st.couples.find(c=>c.id===Number(key));
-        if (c){ const a = pos[c.a], b = pos[c.b]; if (a&&b) anchor = (a.x+b.x)/2; else if (a) anchor = a.x; }
-        groups.push({ anchor, units: byParent[key] });
-      });
+    const card = CARD[Math.min(g, CARD.length-1)];
+    const perRow = Math.max(2, Math.floor(availW/(card.w*0.62*1.12)));
+    rowScale[g] = clamp(availW/(Math.min(units.length, perRow)*card.w*1.12), 0.62, 1);
+    const cw = card.w*rowScale[g], ch = card.h*rowScale[g];
+    const slot = Math.min(SLOT[Math.min(g, SLOT.length-1)], cw*1.12);
+    for (let s2=0; s2<units.length; s2+=perRow){
+      const chunk = units.slice(s2, s2+perRow);
+      const ids = [].concat.apply([], chunk.map(u=>u.ids));
+      let anchor = 360;
+      const anchors = chunk.map(u=>{
+        const m = byId(u.ids[0]);
+        const cp = m && m.parentCouple ? st.couples.find(c=>c.id===m.parentCouple) : null;
+        if (cp){ const pa = pos[cp.a], pb = pos[cp.b]; if (pa&&pb) return (pa.x+pb.x)/2; if (pa) return pa.x; if (pb) return pb.x; }
+        return null;
+      }).filter(v=>v!==null);
+      if (anchors.length) anchor = anchors.reduce((t,v)=>t+v,0)/anchors.length;
+      const wTot = ids.length*slot;
+      let x0 = anchor - wTot/2 + slot/2;
+      x0 = clamp(x0, GEN_MARGIN + slot/2, W - 46 - wTot + slot/2);
+      const y = cursor + ch/2;
+      ids.forEach((id,i)=>{ pos[id] = { x: x0 + i*slot, y }; });
+      cursor = y + ch/2 + ROW_GAP;
     }
-    const cardW = CARD[Math.min(g, CARD.length-1)].w;
-    const nUnits = units.reduce((s,u)=>s+u.ids.length,0);
-    rowScale[g] = clamp((W-46-GEN_MARGIN)/(nUnits*cardW*1.12), 0.42, 1);
-    const slot = Math.min(SLOT[Math.min(g, SLOT.length-1)], cardW*rowScale[g]*1.12);
-    const gi = Math.max(0, present.indexOf(g));
-    const nR = present.length;
-    const gap = nR>1 ? Math.min(300, 706/(nR-1)) : 0;
-    const slack = 706 - gap*(nR-1);
-    const rowY = nR>1 ? Math.round(298 + slack*0.28 + gi*gap) : 430;
-    groups.forEach(gr=>{
-      gr.w = gr.units.reduce((s,u)=>s+u.ids.length,0)*slot;
-      let x = gr.anchor - gr.w/2 + slot/2;
-      gr.units.forEach(u=>{ u.ids.forEach(id=>{ pos[id] = { x, y: rowY }; x += slot; }); });
-    });
-    groups.sort((a,b)=>a.anchor-b.anchor);
-    for (let i=1;i<groups.length;i++){
-      const prev = groups[i-1], cur = groups[i];
-      const prevRight = prev.anchor + prev.w/2, curLeft = cur.anchor - cur.w/2;
-      if (curLeft < prevRight + 14){
-        const shift = prevRight + 14 - curLeft;
-        cur.anchor += shift;
-        cur.units.forEach(u=>u.ids.forEach(id=>{ pos[id].x += shift; }));
-      }
-    }
-    const rowList = st.members.filter(m=>m.gen===g && pos[m.id]);
-    if (rowList.length){
-      const hw = m => CARD[Math.min(m.gen,CARD.length-1)].w*(rowScale[m.gen]||1)/2;
-      const minL = Math.min.apply(null, rowList.map(m=>pos[m.id].x-hw(m)));
-      const maxR = Math.max.apply(null, rowList.map(m=>pos[m.id].x+hw(m)));
-      let rshift = 0;
-      if (minL < GEN_MARGIN+2) rshift = GEN_MARGIN+2-minL;
-      else if (maxR > W-46) rshift = W-46-maxR;
-      if (rshift) rowList.forEach(m=>{ pos[m.id].x += rshift; });
-    }
-  }
+  });
+  // fit the whole family into the tree area, then apply the user's pinch/pan
+  let minX=1e9, maxX=-1e9, minY=1e9, maxY=-1e9;
+  st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return;
+    const c = CARD[Math.min(m.gen, CARD.length-1)], rs = rowScale[m.gen]||1;
+    minX = Math.min(minX, p.x-c.w*rs/2); maxX = Math.max(maxX, p.x+c.w*rs/2);
+    minY = Math.min(minY, p.y-c.h*rs/2); maxY = Math.max(maxY, p.y+c.h*rs/2);
+  });
+  if (minX > maxX){ minX = 0; maxX = W; minY = 0; maxY = H; }
+  const lbMinX = minX - GEN_MARGIN;      // leave room on the left for the generation labels
+  view.minX = minX;
+  const bw = Math.max(1, maxX-lbMinX), bh = Math.max(1, maxY-minY);
+  minX = lbMinX;
+  const fitS = Math.min(1, (AREA.w-6)/bw, (AREA.h-6)/bh);
+  view.s = clamp(fitS*cam.k, 0.2, 4);
+  const cw2 = bw*view.s, ch2 = bh*view.s;
+  let ox = AREA.x + (AREA.w-cw2)/2 - minX*view.s;
+  let oy = AREA.y + (AREA.h-ch2)/2 - minY*view.s;
+  let L = ox + cam.dx;
+  L = (cw2 <= AREA.w) ? AREA.x + (AREA.w-cw2)/2 - minX*view.s : clamp(L, AREA.x+AREA.w-cw2, AREA.x);
+  let T = oy + cam.dy;
+  T = (ch2 <= AREA.h) ? AREA.y + (AREA.h-ch2)/2 - minY*view.s : clamp(T, AREA.y+AREA.h-ch2, AREA.y);
+  cam.dx = L - ox; cam.dy = T - oy;
+  view.ox = ox + cam.dx; view.oy = oy + cam.dy;
   return pos;
 }
 
@@ -743,7 +749,7 @@ function drawConnectors(){
     const kids = childrenOf(c.id);
     if (!kids.length) return;
     const midX = (a.x+b.x)/2;
-    const busY = a.y + card.h*rs/2 + 26;
+    const busY = a.y + card.h*rs/2 + 11;
     ctx.beginPath(); ctx.moveTo(midX, a.y + card.h*rs/2); ctx.lineTo(midX, busY); ctx.stroke();
     const xs = kids.map(k=>pos[k.id]).filter(Boolean).map(p=>p.x);
     if (!xs.length) return;
@@ -812,16 +818,17 @@ function drawCard(m, i){
 const GEN_LABEL = ['الجيل الأول','الجيل الثاني','الجيل الثالث','الجيل الرابع','الجيل الخامس'];
 function drawGenLabels(){
   const rows = {};
-  st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return; rows[m.gen] = p.y; });
+  st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return; rows[m.gen] = Math.min(rows[m.gen]===undefined?1e9:rows[m.gen], p.y); });
   Object.keys(rows).map(Number).sort((a,b)=>a-b).forEach(g=>{
     const y = rows[g];
     if (y > 1150 || y < 250) return;
     const lb = GEN_LABEL[Math.min(g, GEN_LABEL.length-1)];
     ctx.font = 'bold 14px "Segoe UI", Tahoma, Arial, sans-serif';
     const lw = Math.min(GEN_MARGIN-14, ctx.measureText(lb).width + 22);
-    ctx.fillStyle = 'rgba(255,252,244,.9)'; rr(16, y-13, lw, 26, 13); ctx.fill();
+    const xr = (view.minX || 116) - 10;
+    ctx.fillStyle = 'rgba(255,252,244,.9)'; rr(xr-lw, y-13, lw, 26, 13); ctx.fill();
     ctx.strokeStyle = 'rgba(120,90,70,.2)'; ctx.lineWidth = 1.5; ctx.stroke();
-    fitText(lb, 16 + lw/2, y, 14, '#8a7360', 'center', lw-10);
+    fitText(lb, xr - lw/2, y, 14, '#8a7360', 'center', lw-10);
   });
 }
 function drawTree(){
@@ -1277,13 +1284,51 @@ function drawCustomSheet(){
 }
 
 /* ---------- input ---------- */
-cv.addEventListener('pointerdown', e=>{
+function toCanvas(e){
   const r = cv.getBoundingClientRect();
-  const sx = cv.width / r.width, sy = cv.height / r.height;
-  const x = (e.clientX - r.left)*sx, y = (e.clientY - r.top)*sy;
+  return { x:(e.clientX-r.left)*(cv.width/r.width), y:(e.clientY-r.top)*(cv.height/r.height) };
+}
+const ptrs = new Map();
+let dragging = false, pinchD = 0, pinchM = {x:0,y:0};
+function pinchState(){
+  const a = Array.from(ptrs.values());
+  if (a.length < 2) return null;
+  return { d: Math.max(20, Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y)), mx:(a[0].x+a[1].x)/2, my:(a[0].y+a[1].y)/2 };
+}
+cv.addEventListener('pointerdown', e=>{
+  const p = toCanvas(e);
+  ptrs.set(e.pointerId, Object.assign({sx:p.x, sy:p.y}, p));
+  dragging = false;
+  pinchD = 0; pinchM = {x:0,y:0};
+  const ps = pinchState(); if (ps){ pinchD = ps.d; pinchM = {x:ps.mx, y:ps.my}; }
   sndInit();
-  handleTap(x, y);
+  if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch(err){} }
 });
+cv.addEventListener('pointermove', e=>{
+  const prev = ptrs.get(e.pointerId); if (!prev) return;
+  const p = toCanvas(e); ptrs.set(e.pointerId, Object.assign({sx:prev.sx, sy:prev.sy}, p));
+  if (ptrs.size >= 2){
+    const ps = pinchState(); if (!ps) return;
+    if (pinchD > 0){
+      cam.k = clamp(cam.k * (ps.d/pinchD), 0.7, 4);
+      cam.dx += ps.mx - pinchM.x; cam.dy += ps.my - pinchM.y;
+      dragging = true;
+    }
+    pinchD = ps.d; pinchM = {x:ps.mx, y:ps.my};
+    return;
+  }
+  if (Math.hypot(p.x-prev.sx, p.y-prev.sy) > 7) dragging = true;
+  if (dragging){ cam.dx += p.x-prev.x; cam.dy += p.y-prev.y; }
+});
+function endPointer(e){
+  const prev = ptrs.get(e.pointerId);
+  ptrs.delete(e.pointerId);
+  if (ptrs.size < 2){ pinchD = 0; }
+  if (!dragging && prev && ptrs.size === 0) handleTap(prev.x, prev.y);
+  if (ptrs.size === 0) dragging = false;
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
 function near(x,y,o,pad){ return o && Math.hypot(x-o.x, y-o.y) <= (o.r||30) + (pad||0); }
 function handleTap(x,y){
   if (ui.sheet==='story'){ advanceStory(); return; }
@@ -1307,8 +1352,9 @@ function handleTap(x,y){
       return;
     }
   }
+  const vx = (x - view.ox)/view.s, vy = (y - view.oy)/view.s;
   for (const c of hit.cards){
-    if (inRect(x,y,c.x-c.w/2,c.y-c.h/2,c.w,c.h)){ ui.sel = byId(c.id); openSheet('member'); return; }
+    if (inRect(vx,vy,c.x-c.w/2,c.y-c.h/2,c.w,c.h)){ ui.sel = byId(c.id); openSheet('member'); return; }
   }
 }
 function doRow(id, x, y){
@@ -1345,7 +1391,11 @@ function draw(){
   drawYard();
   drawTreePanel();
   layout();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(AREA.x, AREA.y, AREA.w, AREA.h); ctx.clip();
+  ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
   drawTree();
+  ctx.restore();
   drawVillageBand();
   drawParts();
   drawHud();
@@ -1408,6 +1458,11 @@ function tick(ts){
 }
 
 /* ---------- boot ---------- */
+function fitCanvas(){
+  const s = Math.min(window.innerWidth/W, window.innerHeight/H);
+  cv.style.width = Math.round(W*s)+'px';
+  cv.style.height = Math.round(H*s)+'px';
+}
 function start(){
   load();
   const away = clamp((Date.now()-(st.lastTs||Date.now()))/1000, 0, 8*3600);
@@ -1425,6 +1480,9 @@ function start(){
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw, get moment(){ return moments; },
   };
+  fitCanvas();
+  window.addEventListener('resize', fitCanvas);
+  window.addEventListener('orientationchange', ()=>setTimeout(fitCanvas, 120));
   requestAnimationFrame(tick);
   setInterval(save, 15000);
   document.addEventListener('visibilitychange', ()=>{ if (document.hidden) save(); });
