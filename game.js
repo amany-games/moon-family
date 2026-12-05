@@ -596,7 +596,7 @@ function drawYard(){
 function drawVillageBand(){
   const order = (st.vOrder || VILLAGE.map(v=>v.id)).filter(id=>villageLv(id)>0);
   const n = order.length;
-  const top = 1108, bot = 1216;
+  const top = 1080, bot = 1218;
   const g = ctx.createLinearGradient(0, top, 0, bot);
   g.addColorStop(0, '#d9eeb8'); g.addColorStop(1, '#c3e0a2');
   ctx.fillStyle = g;
@@ -619,12 +619,12 @@ function drawVillageBand(){
     ctx.fillStyle = '#b6e0b0'; ctx.beginPath(); ctx.arc(b[0]-5, b[1]-5, 10, 0, 7); ctx.fill();
   });
   if (!n) return;
-  const sc = n<=4 ? 0.82 : 0.64;
-  const sp = n>1 ? Math.min(104, 630/(n-1)) : 0;
+  const sc = n<=6 ? 0.95 : 0.68;
+  const sp = n>1 ? Math.min(150, 640/(n-1)) : 0;
   const x0 = 360 - (sp*(n-1))/2;
   order.forEach((id,i)=>{
     const v = VILLAGE.find(z=>z.id===id); if (!v) return;
-    drawVillageHouse(x0 + i*sp, 1152, sc, v, villageLv(id));
+    drawVillageHouse(x0 + i*sp, 1148, sc, v, villageLv(id));
   });
 }
 
@@ -1012,33 +1012,63 @@ function drawShopSheet(){
 function drawVillageSheet(){
   const {bx,bw,by} = drawSheetFrame('القرية', 240, 800);
   hit.rows.length = 0;
-  text('كل مبنى بيزوّد دخل العيلة', W/2, by+92, 19, '#8a7566', 'center', 'normal');
-  const cw = (bw-46)/2, ch = 150;
+  text('دوس على الأرض عشان تبني أو تطوّر', W/2, by+92, 19, '#8a7566', 'center', 'normal');
+  const fx = bx+12, fy = by+112, fw = bw-24, fh = 664;
+  const g = ctx.createLinearGradient(0, fy, 0, fy+fh);
+  g.addColorStop(0,'#e9f6d4'); g.addColorStop(1,'#d2e8b0');
+  ctx.fillStyle = g; rr(fx,fy,fw,fh,24); ctx.fill();
+  ctx.strokeStyle='rgba(110,145,95,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.strokeStyle='#e7d4a9'; ctx.lineWidth=20; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(fx+fw/2, fy+14); ctx.lineTo(fx+fw/2, fy+fh-14); ctx.stroke();
+  ctx.strokeStyle='rgba(196,172,128,.6)'; ctx.lineWidth=3; ctx.setLineDash([10,16]);
+  ctx.beginPath(); ctx.moveTo(fx+fw/2, fy+14); ctx.lineTo(fx+fw/2, fy+fh-14); ctx.stroke(); ctx.setLineDash([]);
+  const cw = (fw-52)/2, ch = (fh-46)/4;
   VILLAGE.forEach((v,i)=>{
     const col = i%2, row = Math.floor(i/2);
-    const x = bx+18 + col*(cw+10), y = by+118 + row*(ch+10);
-    const lv = villageLv(v.id);
-    const cost = villageCost(v);
-    const maxed = lv>=3;
-    ctx.fillStyle = lv ? '#fdf6e6' : '#f6efe0'; rr(x, y, cw, ch, 20); ctx.fill();
-    ctx.strokeStyle = lv ? 'rgba(120,90,70,.35)' : 'rgba(120,90,70,.18)'; ctx.lineWidth = lv?3:2.5; ctx.stroke();
-    // little building
-    const gx = x+cw-46, gy = y+44;
-    ctx.fillStyle = v.color; rr(gx-26, gy, 52, 34, 6); ctx.fill();
-    ctx.fillStyle = '#cf8f6d'; ctx.beginPath(); ctx.moveTo(gx-32, gy+2); ctx.lineTo(gx, gy-22); ctx.lineTo(gx+32, gy+2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.75)'; rr(gx-8, gy+10, 16, 16, 4); ctx.fill();
-    if (lv){ ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(gx-24, gy-20, 12, 0, 7); ctx.fill(); text(an(lv), gx-24, gy-19, 15, '#7a5a1a'); }
-    text(v.name, x+cw-86, y+34, 21, '#4a3b32', 'right');
-    text(v.desc, x+cw-86, y+60, 15, '#8a7566', 'right', 'normal');
-    text('+'+an(v.rate*lv || v.rate)+' / ث', x+cw-86, y+84, 16, lv?'#2e6a4a':'#a08a76', 'right', 'normal');
-    const btnW = cw-32;
-    ctx.fillStyle = maxed ? '#ddd5c5' : (st.coins>=cost ? '#f5c85e' : '#e8e0d2');
-    rr(x+16, y+ch-48, btnW, 38, 16); ctx.fill();
-    if (maxed) text('آخر مستوى', x+16+btnW/2, y+ch-29, 17, '#7a6a5a');
-    else { coinIcon(x+32, y+ch-29, 10); text(fmt(cost), x+48, y+ch-29, 17, '#7a5a1a', 'left');
-      if (lv) text('طوّر', x+16+btnW-26, y+ch-29, 17, '#7a5a1a', 'right'); }
-    if (!maxed) hit.rows.push({id:'vil_'+v.id, x:x+16, y:y+ch-48, w:btnW, h:38});
+    const x = fx+14 + col*(cw+24), y = fy+12 + row*(ch+7);
+    const lv = villageLv(v.id), cost = villageCost(v);
+    ctx.fillStyle = lv ? '#fbf6e8' : '#f2e9d1';
+    rr(x, y, cw, ch, 16); ctx.fill();
+    if (!lv){
+      ctx.setLineDash([10,8]); ctx.strokeStyle='rgba(150,120,85,.55)'; ctx.lineWidth=3; ctx.stroke(); ctx.setLineDash([]);
+      const sx2 = x+58, sy2 = y+ch-58;
+      ctx.fillStyle='#b98a5e'; rr(sx2-4, sy2, 8, 44, 3); ctx.fill();
+      ctx.fillStyle='#f5dfa8'; rr(sx2-40, sy2-30, 80, 34, 8); ctx.fill();
+      ctx.strokeStyle='rgba(120,90,70,.45)'; ctx.lineWidth=2.4; ctx.stroke();
+      text('للبيع', sx2, sy2-13, 18, '#7a5a1a');
+      text(v.name, x+cw-16, y+34, 20, '#8a7566', 'right');
+      coinIcon(x+cw-96, y+ch-34, 10); text(fmt(cost), x+cw-80, y+ch-34, 19, '#7a5a1a', 'left');
+    } else {
+      ctx.strokeStyle='rgba(120,90,70,.32)'; ctx.lineWidth=2.5; ctx.stroke();
+      drawVillageHouse(x+74, y+ch-48, 0.92, v, lv);
+      text(v.name, x+cw-16, y+34, 20, '#4a3b32', 'right');
+      text('+'+an(v.rate*lv)+' / ث', x+cw-16, y+62, 17, '#2e6a4a', 'right', 'normal');
+      if (lv<3) text('طوّر · '+fmt(cost), x+cw-16, y+ch-34, 18, '#7a5a1a', 'right');
+      else text('آخر مستوى', x+cw-16, y+ch-34, 17, '#7a6a5a', 'right');
+    }
+    hit.rows.push({id:'plot_'+v.id, x:x+6, y:y+6, w:cw-12, h:ch-12});
   });
+}
+function drawPlotSheet(){
+  const v = VILLAGE.find(z=>z.id===ui.plotId); if (!v) return;
+  const lv = villageLv(v.id), cost = villageCost(v), maxed = lv>=3;
+  const {bx,bw,by} = drawSheetFrame(v.name, 300, 600);
+  hit.rows.length = 0;
+  ctx.fillStyle = '#e9f6d4'; rr(bx+26, by+66, bw-52, 200, 24); ctx.fill();
+  ctx.strokeStyle='rgba(110,145,95,.3)'; ctx.lineWidth=3; ctx.stroke();
+  drawVillageHouse(W/2, by+216, 2.0, v, lv);
+  text(lv ? 'المستوى '+an(lv)+' من ٣' : 'أرض فاضية', W/2, by+296, 22, '#4a3b32');
+  text(v.desc, W/2, by+330, 19, '#8a7566', 'center', 'normal');
+  text('دخل: +'+an(v.rate*lv)+' / ث', W/2, by+366, 21, '#2e6a4a');
+  if (!maxed) text('بعد التطوير: +'+an(v.rate*(lv+1))+' / ث', W/2, by+396, 18, '#7a6a5a', 'center', 'normal');
+  const label = maxed ? 'آخر مستوى' : (lv ? 'طوّر بـ '+fmt(cost) : 'ابني بـ '+fmt(cost));
+  ctx.fillStyle = maxed ? '#ddd5c5' : (st.coins>=cost ? '#f5c85e' : '#e8e0d2');
+  rr(bx+56, by+430, bw-112, 64, 24); ctx.fill();
+  text(label, W/2, by+462, 24, maxed ? '#7a6a5a' : '#7a5a1a');
+  if (!maxed) hit.rows.push({id:'plotbuy', x:bx+56, y:by+430, w:bw-112, h:64});
+  ctx.fillStyle='#cdb8ec'; rr(bx+56, by+508, bw-112, 56, 22); ctx.fill();
+  text('رجوع للقرية', W/2, by+536, 21, '#4a3a78');
+  hit.rows.push({id:'plotback', x:bx+56, y:by+508, w:bw-112, h:56});
 }
 function drawStorySheet(){
   const s = STORY.find(x=>x.id===ui.storyId);
@@ -1172,6 +1202,9 @@ function doRow(id, x, y){
   if (id==='lv' && m){ levelUp(m); return; }
   if (id==='tr_skill' && m){ train(m, 'skill'); return; }
   if (id==='tr_love' && m){ train(m, 'love'); return; }
+  if (id.indexOf('plot_')===0){ ui.plotId = id.slice(5); openSheet('plot'); return; }
+  if (id==='plotbuy'){ const pv = VILLAGE.find(z=>z.id===ui.plotId); if (pv) buyVillage(pv); return; }
+  if (id==='plotback'){ openSheet('village'); return; }
   if (id.indexOf('vil_')===0){ const v = VILLAGE.find(x=>x.id===id.slice(4)); if (v) buyVillage(v); return; }
   if (id==='job' && m){ ui.jobFor = m; openSheet('job'); return; }
   if (id==='cust' && m){ openSheet('custom'); return; }
@@ -1211,6 +1244,7 @@ function draw(){
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
   else if (ui.sheet==='village') drawVillageSheet();
+  else if (ui.sheet==='plot') drawPlotSheet();
 }
 
 /* ---------- loop ---------- */
