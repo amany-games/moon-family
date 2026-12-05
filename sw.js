@@ -1,10 +1,17 @@
-const VERSION = '1.0.1';
+const VERSION = '1.2.0';
 const CACHE = 'moonfam-' + VERSION;
 const FILES = [
   './', './index.html', './game.js', './manifest.json',
   './assets/bg.jpg',
   './assets/man.png', './assets/woman.png', './assets/boy.png', './assets/girl.png',
+  './assets/babyboy.png', './assets/babygirl.png', './assets/teenboy.png', './assets/teengirl.png',
+  './assets/man_mid.png', './assets/woman_mid.png', './assets/man_old.png', './assets/woman_old.png',
+  './assets/man2.png', './assets/woman2.png',
   './assets/man_blink.png', './assets/woman_blink.png', './assets/boy_blink.png', './assets/girl_blink.png',
+  './assets/babyboy_blink.png', './assets/babygirl_blink.png', './assets/teenboy_blink.png', './assets/teengirl_blink.png',
+  './assets/man_mid_blink.png', './assets/woman_mid_blink.png', './assets/man_old_blink.png', './assets/woman_old_blink.png',
+  './assets/man2_blink.png', './assets/woman2_blink.png',
+  './assets/story_bg.jpg',
   './assets/icon192.png', './assets/icon512.png'
 ];
 self.addEventListener('install', e => {
