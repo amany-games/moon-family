@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.7.0';
+const GAME_VER = '1.8.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -76,6 +76,7 @@ const JOBS = {
   cook:{ name:'طباخ', mult:1.25, happy:8,  desc:'دخل حلو وحب في البيت' },
   eng: { name:'مهندس', mult:1.7, happy:-5, desc:'أعلى دخل، بس تعب' },
   art: { name:'فنان', mult:0.95, happy:14, desc:'دخل أقل وسعادة أعلى' },
+  doc: { name:'دكتور', mult:1.35, happy:10, desc:'يعالج العيلة والقرية' },
 };
 const FRAMES = ['#f5b8c9','#a9c8ef','#a9dfc0','#f5dfa8','#cdb8ec','#f5efa8'];
 const FRAME_NAMES = ['وردي','أزرق','نعناعي','عسلي','موف','أصفر'];
@@ -112,14 +113,14 @@ const DECOR = [
   { id:'fountain', name:'نافورة',    price:1500, desc:'بتزيّن الحوش بصوت الماية' },
 ];
 const VILLAGE = [
-  { id:'farm',     name:'مزرعة',      price:1800,  rate:6,  happy:2,  desc:'خضار وفاكهة للعيلة',      color:'#a9dfc0' },
-  { id:'bakery',   name:'مخبز',       price:2600,  rate:9,  happy:3,  desc:'عيش وحلويات بتتباع',      color:'#f5d9a8' },
-  { id:'school',   name:'مدرسة',      price:3600,  rate:8,  happy:5,  desc:'العيال بيتعلموا فيها',    color:'#bcd8f5' },
-  { id:'clinic',   name:'عيادة',      price:4200,  rate:7,  happy:7,  desc:'العيلة بتتعافى بسرعة',    color:'#f5c1c1' },
-  { id:'workshop', name:'ورشة',       price:5200,  rate:13, happy:2,  desc:'تصليح ونجارة بدخل حلو',   color:'#d8c7a8' },
-  { id:'cafe',     name:'قهوة',       price:6400,  rate:15, happy:5,  desc:'أشهر قهوة في القرية',     color:'#e2c9a6' },
-  { id:'library',  name:'مكتبة',      price:7800,  rate:14, happy:7,  desc:'كتب وحكايات للعيال',      color:'#cbd3ea' },
-  { id:'tower',    name:'برج القمر',  price:14000, rate:30, happy:10, desc:'أعلى حاجة في القرية',     color:'#c9b6e4' },
+  { id:'farm',     name:'مزرعة',      price:1800,  rate:6,  happy:2,  desc:'خضار وفاكهة للعيلة',      color:'#a9dfc0', job:'eng', need:2 },
+  { id:'bakery',   name:'مخبز',       price:2600,  rate:9,  happy:3,  desc:'عيش وحلويات بتتباع',      color:'#f5d9a8', job:'cook', need:2 },
+  { id:'school',   name:'مدرسة',      price:3600,  rate:8,  happy:5,  desc:'العيال بيتعلموا فيها',    color:'#bcd8f5', job:'art', need:3 },
+  { id:'clinic',   name:'عيادة',      price:4200,  rate:7,  happy:7,  desc:'العيلة بتتعافى بسرعة',    color:'#f5c1c1', job:'doc', need:2 },
+  { id:'workshop', name:'ورشة',       price:5200,  rate:13, happy:2,  desc:'تصليح ونجارة بدخل حلو',   color:'#d8c7a8', job:'eng', need:2 },
+  { id:'cafe',     name:'قهوة',       price:6400,  rate:15, happy:5,  desc:'أشهر قهوة في القرية',     color:'#e2c9a6', job:'cook', need:3 },
+  { id:'library',  name:'مكتبة',      price:7800,  rate:14, happy:7,  desc:'كتب وحكايات للعيال',      color:'#cbd3ea', job:'art', need:2 },
+  { id:'tower',    name:'برج القمر',  price:14000, rate:30, happy:10, desc:'أعلى حاجة في القرية',     color:'#c9b6e4', job:'eng', need:2 },
 ];
 const CHAR_SHOP = [
   { id:'chef',   name:'عم فتحي',   desc:'طباخ مشهور ينضم للعيلة', price:5, cur:'gems',   job:'cook', gender:'m' },
@@ -500,7 +501,44 @@ function confirmBaby(name){
 }
 function villageLv(id){ if (!st.village) st.village = {}; return st.village[id]||0; }
 function villageCost(v){ const lv = villageLv(v.id); return Math.round(v.price * Math.pow(1.9, lv)); }
-function villageRate(){ return VILLAGE.reduce((s,v)=>s + v.rate*villageLv(v.id), 0); }
+function staffOf(id){ if (!st.staff) st.staff = {}; if (!st.staff[id]) st.staff[id] = { w:0, mgr:null }; return st.staff[id]; }
+function hireCost(id){ const v = VILLAGE.find(z=>z.id===id); return v ? Math.round(400*Math.pow(1.7, staffOf(id).w)) : 0; }
+function staffBonus(id){
+  const v = VILLAGE.find(z=>z.id===id); if (!v) return 1;
+  const sf = staffOf(id);
+  const wMul = 1 + 0.3*sf.w;
+  const m = sf.mgr ? byId(sf.mgr) : null;
+  const mMul = (m && m.job === v.job) ? 1.6 : (m ? 1.15 : 1);
+  return wMul*mMul;
+}
+function managerFits(id, m){ const v = VILLAGE.find(z=>z.id===id); return !!(v && m && m.job === v.job); }
+function eligibleManagers(id){
+  return st.members.filter(m=>m.job && stageOf(m.age).id !== 'baby' && stageOf(m.age).id !== 'child' && stageOf(m.age).id !== 'teen');
+}
+function villageRate(){
+  return VILLAGE.reduce((s,v)=>{
+    const lv = villageLv(v.id); if (!lv) return s;
+    return s + v.rate*lv*staffBonus(v.id);
+  }, 0);
+}
+function hireWorker(id){
+  const v = VILLAGE.find(z=>z.id===id); if (!v || !villageLv(id)) return;
+  const sf = staffOf(id);
+  if (sf.w >= v.need){ toast('المبنى مليان عمال'); return; }
+  const cost = hireCost(id);
+  if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز للعامل'); return; }
+  st.coins -= cost; sf.w++;
+  sfx('buy'); toast('عامل جديد في '+v.name); addXp(3); save();
+}
+function setManager(id, memberId){
+  const v = VILLAGE.find(z=>z.id===id); if (!v) return;
+  const sf = staffOf(id);
+  const m = memberId ? byId(memberId) : null;
+  if (m && m.job !== v.job){ toast(v.name+' عايزة '+JOBS[v.job].name); return; }
+  sf.mgr = m ? m.id : null;
+  sfx('tap'); toast(m ? m.name+' بقى مدير '+v.name : 'اتشال المدير');
+  save();
+}
 function villageHappy(){ return VILLAGE.reduce((s,v)=>s + (v.happy||0)*villageLv(v.id), 0); }
 function buyVillage(v){
   const lv = villageLv(v.id), cost = villageCost(v);
@@ -510,6 +548,7 @@ function buyVillage(v){
   if (!st.village[v.id]){ if (!st.vOrder) st.vOrder = []; st.vOrder.push(v.id); }
   st.village[v.id] = lv+1;
   st.members.forEach(m=>{ m.happy = clamp(m.happy + (v.happy||0), 0, 100); });
+  staffOf(v.id);
   sfx('buy'); addXp(6);
   toast(lv ? v.name+' اتطوّر' : 'بنينا '+v.name+' في القرية');
   save();
@@ -1177,23 +1216,86 @@ function drawVillageSheet(quiet){
 function drawPlotSheet(){
   const v = VILLAGE.find(z=>z.id===ui.plotId); if (!v) return;
   const lv = villageLv(v.id), cost = villageCost(v), maxed = lv>=3;
-  const {bx,bw,by} = drawSheetFrame(v.name, 300, 600);
+  const {bx,bw,by} = drawSheetFrame(v.name, 240, 760);
   hit.rows.length = 0;
-  ctx.fillStyle = '#e9f6d4'; rr(bx+26, by+66, bw-52, 200, 24); ctx.fill();
+  ctx.fillStyle = '#e9f6d4'; rr(bx+26, by+66, bw-52, 190, 24); ctx.fill();
   ctx.strokeStyle='rgba(110,145,95,.3)'; ctx.lineWidth=3; ctx.stroke();
-  drawVillageHouse(W/2, by+216, 2.0, v, lv);
-  text(lv ? 'المستوى '+an(lv)+' من ٣' : 'أرض فاضية', W/2, by+296, 22, '#4a3b32');
-  text(v.desc, W/2, by+330, 19, '#8a7566', 'center', 'normal');
-  text('دخل: '+an(v.rate*lv)+' / ث', W/2, by+366, 21, '#2e6a4a');
-  if (!maxed) text('بعد التطوير: '+an(v.rate*(lv+1))+' / ث', W/2, by+396, 18, '#7a6a5a', 'center', 'normal');
+  drawVillageHouse(W/2, by+206, 1.9, v, lv);
+  text(lv ? 'المستوى '+an(lv)+' من ٣' : 'أرض فاضية', W/2, by+282, 22, '#4a3b32');
+  text(v.desc, W/2, by+312, 18, '#8a7566', 'center', 'normal');
+  const sf = staffOf(v.id);
+  const bonus = staffBonus(v.id);
+  text('دخل: '+an(Math.round(v.rate*lv*bonus))+' / ث'+(bonus>1?'  ×'+dec(bonus):''), W/2, by+344, 21, '#2e6a4a');
+  if (!maxed) text('بعد التطوير: '+an(Math.round(v.rate*(lv+1)*bonus))+' / ث', W/2, by+372, 17, '#7a6a5a', 'center', 'normal');
+
+  const hy = by+392;
+  ctx.fillStyle='#fdf3e3'; rr(bx+24, hy, bw-48, 66, 20); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=2; ctx.stroke();
+  text('العمال', bx+bw-44, hy+22, 20, '#4a3b32', 'right');
+  text(an(sf.w)+' من '+an(v.need||0), bx+bw-44, hy+48, 17, '#8a7566', 'right', 'normal');
+  if (lv && sf.w < (v.need||0)){
+    const hc = hireCost(v.id);
+    ctx.fillStyle = st.coins>=hc ? '#f5c85e' : '#e8e0d2';
+    rr(bx+40, hy+13, 170, 42, 18); ctx.fill();
+    coinIcon(bx+62, hy+34, 11); fitText(fmt(hc), bx+78, hy+34, 19, '#7a5a1a', 'left', 96);
+    hit.rows.push({id:'hirew', x:bx+40, y:hy+13, w:170, h:42});
+  } else if (!lv){
+    text('ابني الأول', bx+125, hy+34, 17, '#a08a76');
+  } else {
+    text('مليان', bx+125, hy+34, 18, '#7a6a5a');
+  }
+
+  const my = by+468;
+  ctx.fillStyle='#fdf3e3'; rr(bx+24, my, bw-48, 66, 20); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=2; ctx.stroke();
+  const mgr = sf.mgr ? byId(sf.mgr) : null;
+  text('المدير', bx+bw-44, my+22, 20, '#4a3b32', 'right');
+  if (mgr){
+    const fake = { gender:mgr.gender, variant:mgr.variant||'a', age:mgr.age, sticker:mgr.sticker||'none', frame:mgr.frame||0 };
+    drawPortrait(fake, bx+bw-56, my+46, 20, false);
+    text(mgr.name+' · '+JOBS[mgr.job].name, bx+bw-84, my+46, 18, managerFits(v.id, mgr) ? '#2e6a4a' : '#8a7566', 'right', 'normal');
+  } else {
+    text('من غير مدير · محتاجة '+JOBS[v.job].name, bx+bw-44, my+46, 17, '#a08a76', 'right', 'normal');
+  }
+  ctx.fillStyle = '#cdb8ec'; rr(bx+40, my+13, 120, 42, 18); ctx.fill();
+  text('غيّر', bx+100, my+34, 19, '#4a3a78');
+  hit.rows.push({id:'setmgr', x:bx+40, y:my+13, w:120, h:42});
+
   const label = maxed ? 'آخر مستوى' : (lv ? 'طوّر بـ '+fmt(cost) : 'ابني بـ '+fmt(cost));
   ctx.fillStyle = maxed ? '#ddd5c5' : (st.coins>=cost ? '#f5c85e' : '#e8e0d2');
-  rr(bx+56, by+430, bw-112, 64, 24); ctx.fill();
-  text(label, W/2, by+462, 24, maxed ? '#7a6a5a' : '#7a5a1a');
-  if (!maxed) hit.rows.push({id:'plotbuy', x:bx+56, y:by+430, w:bw-112, h:64});
-  ctx.fillStyle='#cdb8ec'; rr(bx+56, by+508, bw-112, 56, 22); ctx.fill();
-  text('رجوع للقرية', W/2, by+536, 21, '#4a3a78');
-  hit.rows.push({id:'plotback', x:bx+56, y:by+508, w:bw-112, h:56});
+  rr(bx+56, by+556, bw-112, 62, 24); ctx.fill();
+  text(label, W/2, by+587, 23, maxed ? '#7a6a5a' : '#7a5a1a');
+  if (!maxed) hit.rows.push({id:'plotbuy', x:bx+56, y:by+556, w:bw-112, h:62});
+  ctx.fillStyle='#bfe8d8'; rr(bx+56, by+630, bw-112, 56, 22); ctx.fill();
+  text('رجوع للقرية', W/2, by+658, 21, '#3f6a58');
+  hit.rows.push({id:'plotback', x:bx+56, y:by+630, w:bw-112, h:56});
+}
+
+function drawStaffPick(){
+  const v = VILLAGE.find(z=>z.id===ui.plotId); if (!v) return;
+  const {bx,bw,by} = drawSheetFrame('مدير '+v.name, 240, 700);
+  hit.rows.length = 0;
+  text('اختاري حد من العيلة · الشغل المناسب: '+JOBS[v.job].name, W/2, by+92, 17, '#8a7566', 'center', 'normal');
+  const list = eligibleManagers(v.id).slice(0,5);
+  if (!list.length) text('مفيش حد كبير في العيلة لسه', W/2, by+160, 19, '#a08a76');
+  list.forEach((m,i)=>{
+    const ry = by+124 + i*82;
+    const fits = managerFits(v.id, m);
+    ctx.fillStyle = fits ? '#e9f6d4' : '#fdf3e3'; rr(bx+40, ry, bw-80, 70, 20); ctx.fill();
+    ctx.strokeStyle = fits ? 'rgba(80,140,105,.5)' : 'rgba(120,90,70,.2)'; ctx.lineWidth = fits?3:2; ctx.stroke();
+    const fake = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
+    drawPortrait(fake, bx+86, ry+35, 24, false);
+    text(m.name, bx+bw-70, ry+26, 21, '#4a3b32', 'right');
+    text(JOBS[m.job].name+(fits?' · مناسب':' · مش مناسب'), bx+bw-70, ry+50, 16, fits?'#2e6a4a':'#8a7566', 'right', 'normal');
+    hit.rows.push({id:'mgr_'+m.id, x:bx+40, y:ry, w:bw-80, h:70});
+  });
+  const cy = by+124 + Math.max(1,list.length)*82 + 10;
+  ctx.fillStyle='#e8e0d2'; rr(bx+40, cy, bw-80, 56, 20); ctx.fill();
+  text('من غير مدير', W/2, cy+28, 19, '#6a5546');
+  hit.rows.push({id:'mgr_none', x:bx+40, y:cy, w:bw-80, h:56});
+  ctx.fillStyle='#bfe8d8'; rr(bx+40, cy+70, bw-80, 56, 20); ctx.fill();
+  text('رجوع', W/2, cy+98, 19, '#3f6a58');
+  hit.rows.push({id:'plotback', x:bx+40, y:cy+70, w:bw-80, h:56});
 }
 function drawStorySheet(){
   const s = STORY.find(x=>x.id===ui.storyId);
@@ -1364,6 +1466,9 @@ function doRow(id, x, y){
   if (id==='tr_love' && m){ train(m, 'love'); return; }
   if (id.indexOf('plot_')===0){ ui.plotId = id.slice(5); openSheet('plot'); return; }
   if (id==='plotbuy'){ const pv = VILLAGE.find(z=>z.id===ui.plotId); if (pv) buyVillage(pv); return; }
+  if (id==='hirew'){ hireWorker(ui.plotId); return; }
+  if (id==='setmgr'){ openSheet('staffpick'); return; }
+  if (id.indexOf('mgr_')===0){ setManager(ui.plotId, id==='mgr_none' ? null : +id.slice(4)); openSheet('plot'); return; }
   if (id==='plotback'){ openSheet('village'); return; }
   if (id.indexOf('vil_')===0){ const v = VILLAGE.find(x=>x.id===id.slice(4)); if (v) buyVillage(v); return; }
   if (id==='job' && m){ ui.jobFor = m; openSheet('job'); return; }
@@ -1407,7 +1512,9 @@ function draw(){
   else if (ui.sheet==='set') drawSetSheet();
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
-  else if (ui.sheet==='village' || ui.sheet==='plot'){ drawVillageSheet(ui.sheet==='plot'); if (ui.sheet==='plot') drawPlotSheet(); }
+  else if (ui.sheet==='village'){ drawVillageSheet(false); }
+  else if (ui.sheet==='plot'){ drawVillageSheet(true); drawPlotSheet(); }
+  else if (ui.sheet==='staffpick'){ drawVillageSheet(true); drawStaffPick(); }
 }
 
 /* ---------- loop ---------- */
@@ -1478,7 +1585,8 @@ function start(){
     openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
-    addMember, byId, momentOf, pickMoment, villageHappy, draw, get moment(){ return moments; },
+    addMember, byId, momentOf, pickMoment, villageHappy, draw,
+    staffOf, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, get moment(){ return moments; },
   };
   fitCanvas();
   window.addEventListener('resize', fitCanvas);
