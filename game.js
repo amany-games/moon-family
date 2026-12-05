@@ -824,20 +824,22 @@ function drawParts(){
 }
 
 /* ---------- sheet frame ---------- */
-function drawSheetFrame(title, sy, sh){
+function drawSheetFrame(title, sy, sh, quiet){
   ui.sheetAnim = clamp(ui.sheetAnim + 1/8, 0, 1);
   const ease = 1-Math.pow(1-ui.sheetAnim,3);
-  ctx.fillStyle='rgba(50,40,35,'+(0.45*ease)+')'; ctx.fillRect(0,0,W,H);
+  if (!quiet){ ctx.fillStyle='rgba(50,40,35,'+(0.45*ease)+')'; ctx.fillRect(0,0,W,H); }
   const bx=28, bw=W-56;
   const by = H - (H-sy)*ease;
   ctx.fillStyle='#fff8ee'; rr(bx,by,bw,sh,34); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.32)'; ctx.lineWidth=4; ctx.stroke();
   ctx.fillStyle='#bfe8d8'; rr(bx+10,by+10,bw-20,62,26); ctx.fill();
   text(title, W/2, by+42, 30, '#3f6a58');
-  ctx.fillStyle='#f5b8c9'; ctx.beginPath(); ctx.arc(bx+bw-26,by-20,25,0,7); ctx.fill();
-  ctx.strokeStyle='#b95d78'; ctx.lineWidth=3; ctx.stroke();
-  text('×', bx+bw-26, by-19, 32, '#7a2e44');
-  hit.close = {x:bx+bw-26, y:by-20, r:30};
+  if (!quiet){
+    ctx.fillStyle='#f5b8c9'; ctx.beginPath(); ctx.arc(bx+bw-26,by-20,25,0,7); ctx.fill();
+    ctx.strokeStyle='#b95d78'; ctx.lineWidth=3; ctx.stroke();
+    text('×', bx+bw-26, by-19, 32, '#7a2e44');
+    hit.close = {x:bx+bw-26, y:by-20, r:30};
+  }
   return {bx, bw, by, sh};
 }
 function inRect(x,y,rx,ry,rw,rh){ return x>rx && x<rx+rw && y>ry && y<ry+rh; }
@@ -854,46 +856,53 @@ function drawMemberSheet(){
   const jobName = m.job && JOBS[m.job] ? JOBS[m.job].name : 'من غير شغل';
   text(stg.label+' • '+an(m.age)+' سنة • '+jobName, W/2, by+330, 20, '#6a5546', 'center', 'normal');
   // two stats
-  const statRow = (label, val, color, ry, id) => {
+  const statRow = (label, val, color, ry, id, gain) => {
     text(label, bx+bw-26, ry, 19, '#8a7566', 'right', 'normal');
     text(an(Math.round(val)), bx+bw-104, ry, 20, '#4a3b32', 'right');
     ctx.fillStyle='rgba(200,180,170,.35)'; rr(bx+128, ry-9, bw-266, 18, 9); ctx.fill();
     ctx.fillStyle=color; rr(bx+128, ry-9, (bw-266)*clamp(val/100,0,1), 18, 9); ctx.fill();
-    ctx.fillStyle='#a9dfc0'; rr(bx+32, ry-17, 86, 34, 16); ctx.fill();
-    text('تطوير +', bx+75, ry-1, 17, '#2e5a40');
-    hit.rows.push({id, x:bx+32, y:ry-17, w:86, h:34});
+    const cost = trainCost(m, id==='tr_skill'?'skill':'love');
+    ctx.fillStyle = st.coins>=cost ? '#a9dfc0' : '#ddd5c5';
+    rr(bx+32, ry-17, 92, 34, 16); ctx.fill();
+    text('تطوير +'+an(gain), bx+78, ry-1, 17, st.coins>=cost ? '#2e5a40' : '#8a8073');
+    text('+'+an(gain)+' · '+fmt(cost), bx+132, ry+24, 15, st.coins>=cost ? '#8a7566' : '#b5a696', 'left', 'normal');
+    hit.rows.push({id, x:bx+32, y:ry-17, w:92, h:34});
   };
-  statRow('مهارة', m.skill||50, '#8ed7f5', by+364, 'tr_skill');
-  statRow('حب', m.love||50, '#ef7d9b', by+406, 'tr_love');
-  text(describe(m), W/2, by+440, 18, '#8a7566', 'center', 'normal');
-  text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+470, 21, '#7a5a1a');
+  statRow('مهارة', m.skill||50, '#8ed7f5', by+356, 'tr_skill', 7);
+  statRow('حب', m.love||50, '#ef7d9b', by+406, 'tr_love', 3);
+  const sp = m.spouseId ? byId(m.spouseId) : null;
+  const kids = m.coupleId ? childrenOf(m.coupleId).length : 0;
+  const relTxt = sp ? ('مع '+sp.name + (kids? ' · '+an(kids)+' عيال' : ' · لسه من غير عيال')) : 'لوحده دلوقتي';
+  text(relTxt, W/2, by+452, 18, '#b95d78', 'center', 'normal');
+  text(describe(m), W/2, by+482, 18, '#8a7566', 'center', 'normal');
+  text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+512, 21, '#7a5a1a');
   const isAdultish = ['adult','mid','old'].indexOf(stg.id)>=0;
   const single = !m.spouseId;
   const c = lvCost(m);
-  ctx.fillStyle = st.coins>=c ? '#a9dfc0' : '#ddd5c5'; rr(bx+56, by+500, bw-112, 62, 24); ctx.fill();
-  text('ترقية المستوى ('+fmt(c)+')', W/2, by+531, 24, '#2e5a40');
-  hit.rows.push({id:'lv', x:bx+56, y:by+500, w:bw-112, h:62});
+  ctx.fillStyle = st.coins>=c ? '#a9dfc0' : '#ddd5c5'; rr(bx+56, by+532, bw-112, 56, 24); ctx.fill();
+  text('ترقية المستوى ('+fmt(c)+')', W/2, by+560, 24, '#2e5a40');
+  hit.rows.push({id:'lv', x:bx+56, y:by+532, w:bw-112, h:56});
   const halfW = (bw-112-14)/2;
-  ctx.fillStyle = '#cdb8ec'; rr(bx+56, by+574, halfW, 60, 22); ctx.fill();
-  text(isAdultish ? (m.job?'غيّر الشغل':'اختار شغل') : 'الشغل للكبار', bx+56+halfW/2, by+604, 20, '#4a3a78');
-  if (isAdultish) hit.rows.push({id:'job', x:bx+56, y:by+574, w:halfW, h:60});
-  ctx.fillStyle = '#f5dfa8'; rr(bx+56+halfW+14, by+574, halfW, 60, 22); ctx.fill();
-  text('زيّن الكارت', bx+56+halfW+14+halfW/2, by+604, 20, '#7a5a1a');
-  hit.rows.push({id:'cust', x:bx+56+halfW+14, y:by+574, w:halfW, h:60});
+  ctx.fillStyle = '#cdb8ec'; rr(bx+56, by+600, halfW, 54, 22); ctx.fill();
+  text(isAdultish ? (m.job?'غيّر الشغل':'اختار شغل') : 'الشغل للكبار', bx+56+halfW/2, by+627, 20, '#4a3a78');
+  if (isAdultish) hit.rows.push({id:'job', x:bx+56, y:by+600, w:halfW, h:54});
+  ctx.fillStyle = '#f5dfa8'; rr(bx+56+halfW+14, by+600, halfW, 54, 22); ctx.fill();
+  text('زيّن الكارت', bx+56+halfW+14+halfW/2, by+627, 20, '#7a5a1a');
+  hit.rows.push({id:'cust', x:bx+56+halfW+14, y:by+600, w:halfW, h:54});
   if (isAdultish && single){
-    ctx.fillStyle='#f5b8c9'; rr(bx+56, by+646, bw-112, 64, 24); ctx.fill();
-    text('دور على شريك ♥', W/2, by+678, 24, '#7a2e44');
-    hit.rows.push({id:'marry', x:bx+56, y:by+646, w:bw-112, h:64});
+    ctx.fillStyle='#f5b8c9'; rr(bx+56, by+666, bw-112, 56, 24); ctx.fill();
+    text('دور على شريك ♥', W/2, by+696, 24, '#7a2e44');
+    hit.rows.push({id:'marry', x:bx+56, y:by+666, w:bw-112, h:56});
   } else if (isAdultish && m.coupleId){
     const cost = babyCost(m.coupleId);
     const ok = st.coins>=cost;
-    ctx.fillStyle = ok ? '#f7d6a8' : '#ddd5c5'; rr(bx+56, by+646, bw-112, 64, 24); ctx.fill();
-    text('خلفوا بيبي ('+fmt(cost)+')', W/2, by+678, 24, '#7a4a1a');
-    hit.rows.push({id:'baby', x:bx+56, y:by+646, w:bw-112, h:64});
+    ctx.fillStyle = ok ? '#f7d6a8' : '#ddd5c5'; rr(bx+56, by+666, bw-112, 56, 24); ctx.fill();
+    text('خلفوا بيبي ('+fmt(cost)+')', W/2, by+696, 24, '#7a4a1a');
+    hit.rows.push({id:'baby', x:bx+56, y:by+666, w:bw-112, h:56});
   } else if (!isAdultish){
-    text('هيكبر لوحده مع الوقت ♥', W/2, by+680, 20, '#8a7566', 'center', 'normal');
+    text('هيكبر لوحده مع الوقت ♥', W/2, by+694, 20, '#8a7566', 'center', 'normal');
   } else {
-    text('متجوز ♥', W/2, by+680, 20, '#b95d78', 'center', 'normal');
+    text('متجوز ♥', W/2, by+694, 20, '#b95d78', 'center', 'normal');
   }
 }
 
@@ -1009,8 +1018,8 @@ function drawShopSheet(){
   });
 }
 /* ---------- story ---------- */
-function drawVillageSheet(){
-  const {bx,bw,by} = drawSheetFrame('القرية', 240, 800);
+function drawVillageSheet(quiet){
+  const {bx,bw,by} = drawSheetFrame('القرية', 240, 800, quiet);
   hit.rows.length = 0;
   text('دوس على الأرض عشان تبني أو تطوّر', W/2, by+92, 19, '#8a7566', 'center', 'normal');
   const fx = bx+12, fy = by+112, fw = bw-24, fh = 664;
@@ -1042,7 +1051,7 @@ function drawVillageSheet(){
       ctx.strokeStyle='rgba(120,90,70,.32)'; ctx.lineWidth=2.5; ctx.stroke();
       drawVillageHouse(x+74, y+ch-48, 0.92, v, lv);
       text(v.name, x+cw-16, y+34, 20, '#4a3b32', 'right');
-      text('+'+an(v.rate*lv)+' / ث', x+cw-16, y+62, 17, '#2e6a4a', 'right', 'normal');
+      text(an(v.rate*lv)+' / ث', x+cw-16, y+62, 17, '#2e6a4a', 'right', 'normal');
       if (lv<3) text('طوّر · '+fmt(cost), x+cw-16, y+ch-34, 18, '#7a5a1a', 'right');
       else text('آخر مستوى', x+cw-16, y+ch-34, 17, '#7a6a5a', 'right');
     }
@@ -1059,8 +1068,8 @@ function drawPlotSheet(){
   drawVillageHouse(W/2, by+216, 2.0, v, lv);
   text(lv ? 'المستوى '+an(lv)+' من ٣' : 'أرض فاضية', W/2, by+296, 22, '#4a3b32');
   text(v.desc, W/2, by+330, 19, '#8a7566', 'center', 'normal');
-  text('دخل: +'+an(v.rate*lv)+' / ث', W/2, by+366, 21, '#2e6a4a');
-  if (!maxed) text('بعد التطوير: +'+an(v.rate*(lv+1))+' / ث', W/2, by+396, 18, '#7a6a5a', 'center', 'normal');
+  text('دخل: '+an(v.rate*lv)+' / ث', W/2, by+366, 21, '#2e6a4a');
+  if (!maxed) text('بعد التطوير: '+an(v.rate*(lv+1))+' / ث', W/2, by+396, 18, '#7a6a5a', 'center', 'normal');
   const label = maxed ? 'آخر مستوى' : (lv ? 'طوّر بـ '+fmt(cost) : 'ابني بـ '+fmt(cost));
   ctx.fillStyle = maxed ? '#ddd5c5' : (st.coins>=cost ? '#f5c85e' : '#e8e0d2');
   rr(bx+56, by+430, bw-112, 64, 24); ctx.fill();
@@ -1243,8 +1252,7 @@ function draw(){
   else if (ui.sheet==='set') drawSetSheet();
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
-  else if (ui.sheet==='village') drawVillageSheet();
-  else if (ui.sheet==='plot') drawPlotSheet();
+  else if (ui.sheet==='village' || ui.sheet==='plot'){ drawVillageSheet(ui.sheet==='plot'); if (ui.sheet==='plot') drawPlotSheet(); }
 }
 
 /* ---------- loop ---------- */
