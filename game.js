@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.10.2';
+const GAME_VER = '1.10.3';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -1659,7 +1659,7 @@ function draw(){
 }
 
 /* ---------- loop ---------- */
-let last = 0, coinT = 0, saveT = 0, decayT = 0, storyT = 0, momT = 0;
+let last = 0, coinT = 0, saveT = 0, decayT = 0, oldT = 0, storyT = 0, momT = 0;
 function tick(ts){
   requestAnimationFrame(tick);
   const t = ts/1000;
@@ -1697,6 +1697,8 @@ function tick(ts){
   if (decayT > 30){ decayT = 0; const vh = villageHappy()*0.12; st.members.forEach(m=>{ m.happy = clamp(m.happy - 1 + vh, 40, 100); }); }
   momT += dt;
   if (momT > 3.2){ momT = 0; pickMoment(); }
+  oldT += dt;
+  if (oldT > 4){ oldT = 0; checkDeaths(); }
   st.dayT = (st.dayT||0) + dt;
   if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); checkDeaths(); }
   storyT += dt;
@@ -1714,7 +1716,7 @@ function fitCanvas(){
   cv.style.height = Math.round(H*s)+'px';
 }
 function start(){
-  load();
+  load(); setTimeout(()=>{ try{ checkDeaths(); }catch(e){} }, 1500);
   const away = clamp((Date.now()-(st.lastTs||Date.now()))/1000, 0, 8*3600);
   if (away > 60){
     const g2 = Math.floor(totalRate()*away*0.5);
