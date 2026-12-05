@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.5.3';
+const GAME_VER = '1.5.4';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -12,6 +12,7 @@ const ARD = '٠١٢٣٤٥٦٧٨٩';
 const arDigits = v => String(v).replace(/[0-9]/g, d => ARD[+d]);
 const dec = v => arDigits(String(v).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,''));
 const fmt = n => { n = Math.floor(n);
+  if (n >= 999500000) return arDigits((n/1e9).toFixed(1).replace(/\.0$/,'')).replace('.','٫')+' مليار';
   if (n >= 1e6) return arDigits((n/1e6).toFixed(1).replace(/\.0$/,'')).replace('.','٫')+' مليون';
   if (n >= 1e5) return arDigits(Math.round(n/1e3))+' ألف';
   return arDigits(String(n));
@@ -84,6 +85,17 @@ const BOY_NAMES = ['سليم','يوسف','حمزة','زين','آدم','مالك'
 const GIRL_NAMES = ['لينا','ملك','حبيبة','نور','سارة','جميلة','رنا'];
 const MAN_NAMES = ['كريم','طارق','حسن','مصطفى','أمين','شريف'];
 const WOMAN_NAMES = ['هبة','منى','ياسمين','رنا','سلمى','أميرة'];
+const MID_M = ['محمد','أحمد','علي','حسن'];
+const MID_F = ['فاطمة','مريم','هدى','سلمى'];
+/* a name nobody in the family has yet: pool first, then pool + middle name, then a numbered fallback */
+function uniqueName(pool, mids, start, taken, used){
+  const isFree = n => !taken.includes(n) && !(used && used[n]);
+  for (let i=0;i<pool.length;i++){ const n = pool[((start+i)%pool.length+pool.length)%pool.length]; if (isFree(n)) return n; }
+  for (let i=0;i<mids.length;i++){ const n = pool[start%pool.length]+' '+mids[i]; if (isFree(n)) return n; }
+  const base = pool[start%pool.length]; let k = 2;
+  while (!isFree(base+' '+arDigits(String(k)))) k++;
+  return base+' '+arDigits(String(k));
+}
 const TRAITS = ['بيحب الطبخ','ضحكته حلوة','بيحب الزرع','بيساعد في البيت','بيحب القعدة','شغوف بالرسم'];
 const HOUSE = [
   { lv:1, name:'كوخ صغير', price:0 },
@@ -243,8 +255,9 @@ const ROWY = [300, 512, 716, 906, 1076];
 const SLOT = [170, 150, 134, 122, 112];
 const cardOf = g => CARD[Math.min(g, CARD.length-1)];
 let pos = {};
+let rowScale = {};
 function layout(){
-  pos = {};
+  pos = {}; rowScale = {};
   const gens = [];
   st.members.forEach(m=>{ (gens[m.gen]=gens[m.gen]||[]).push(m); });
   const present = gens.map((l,i)=>l&&l.length?i:-1).filter(i=>i>=0);
@@ -269,9 +282,15 @@ function layout(){
         groups.push({ anchor, units: byParent[key] });
       });
     }
-    const slot = SLOT[Math.min(g, SLOT.length-1)];
+    const cardW = CARD[Math.min(g, CARD.length-1)].w;
+    const nUnits = units.reduce((s,u)=>s+u.ids.length,0);
+    rowScale[g] = clamp((W-36)/(nUnits*cardW*1.12), 0.5, 1);
+    const slot = Math.min(SLOT[Math.min(g, SLOT.length-1)], cardW*rowScale[g]*1.12);
     const gi = Math.max(0, present.indexOf(g));
-    const rowY = present.length>1 ? Math.round(298 + gi*(706/(present.length-1))) : 430;
+    const nR = present.length;
+    const gap = nR>1 ? Math.min(300, 706/(nR-1)) : 0;
+    const slack = 706 - gap*(nR-1);
+    const rowY = nR>1 ? Math.round(298 + slack*0.28 + gi*gap) : 430;
     groups.forEach(gr=>{
       gr.w = gr.units.reduce((s,u)=>s+u.ids.length,0)*slot;
       let x = gr.anchor - gr.w/2 + slot/2;
@@ -329,8 +348,7 @@ function candidateList(m){
   const usedNames = {};
   const jobKeys = Object.keys(JOBS);
   for (let i=0;i<3;i++){
-    let name = pick(pool); let guard=0;
-    while ((taken.includes(name) || usedNames[name]) && guard++ < 20) name = pick(pool);
+    const name = uniqueName(pool, opposite==='m'?MID_M:MID_F, i*3 + st.members.length, taken, usedNames);
     usedNames[name] = 1;
     const ages = [clamp(m.age-4,18,58), clamp(m.age+2,18,60), clamp(m.age+10,20,64)];
     out.push({ name, gender:opposite, age: ages[i%3], variant: ['b','a','b'][i%3], frame: [0,1,0][i%3], sticker: ['none','glasses','none'][i%3],
@@ -368,13 +386,15 @@ function train(m, key){
 }
 function babyNameCands(gender){
   const pool = gender==='m' ? BOY_NAMES : GIRL_NAMES;
+  const mids = gender==='m' ? MID_M : MID_F;
   const taken = st.members.map(x=>x.name);
-  const out = [];
-  for (let i=0;i<pool.length && out.length<3;i++){
-    const n = pool[(ui.namePool + i) % pool.length];
-    if (!taken.includes(n)) out.push(n);
+  const used = {}, out = [];
+  let k = 0;
+  while (out.length < 3 && k < 40){
+    const n = uniqueName(pool, mids, ui.namePool + k, taken, used);
+    if (!used[n]){ used[n] = 1; out.push(n); }
+    k++;
   }
-  while (out.length < 3) out.push(pool[out.length]);
   return out;
 }
 function nextBabyGender(coupleId){
@@ -399,6 +419,9 @@ function confirmBaby(name){
   const c = st.couples.find(x=>x.id===ui.candCouple); if (!c) return;
   const cost = babyCost(c.id);
   if (st.coins < cost){ sfx('sad'); return; }
+  if (st.members.some(x=>x.name===name)){
+    name = uniqueName(ui.babyGender==='m'?BOY_NAMES:GIRL_NAMES, ui.babyGender==='m'?MID_M:MID_F, st.members.length, st.members.map(x=>x.name), null);
+  }
   st.coins -= cost;
   const b = addMember({ gender:ui.babyGender, name, age:0, gen:c.gen+1, parentCouple:c.id,
     frame: ui.babyGender==='f'?0:1, happy:80 });
@@ -473,6 +496,12 @@ function advanceStory(){
 /* ---------- draw helpers ---------- */
 function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 function text(s,x,y,size,color,align,weight){ ctx.direction='rtl'; ctx.fillStyle=color||'#4a3b32'; ctx.font=(weight||'bold')+' '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign=align||'center'; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
+function fitText(s,x,y,size,color,align,maxW){
+  let sz = size;
+  ctx.font = 'bold '+sz+'px "Segoe UI", Tahoma, Arial, sans-serif';
+  while (sz > 13 && ctx.measureText(s).width > maxW){ sz--; ctx.font = 'bold '+sz+'px "Segoe UI", Tahoma, Arial, sans-serif'; }
+  text(s,x,y,sz,color,align);
+}
 function coinIcon(x,y,r){ ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.strokeStyle='#c9962e'; ctx.lineWidth=2.5; ctx.stroke(); text('ج',x,y+1,r*1.05,'#8a6420'); }
 function gemIcon(x,y,s){ ctx.fillStyle='#8ed7f5'; ctx.beginPath(); ctx.moveTo(x,y-s); ctx.lineTo(x+s*.8,y); ctx.lineTo(x,y+s); ctx.lineTo(x-s*.8,y); ctx.closePath(); ctx.fill(); ctx.strokeStyle='#4fa8cf'; ctx.lineWidth=2; ctx.stroke(); }
 function crownIcon(x,y,s){ ctx.fillStyle='#f0c14b'; ctx.strokeStyle='#b98a1e'; ctx.lineWidth=2.5;
@@ -647,25 +676,26 @@ function drawConnectors(){
   ctx.strokeStyle='rgba(120,90,70,.5)'; ctx.lineWidth=4; ctx.lineCap='round';
   st.couples.forEach(c=>{
     const a = pos[c.a], b = pos[c.b]; if (!a || !b) return;
-    const card = cardOf(c.gen);
+    const card = cardOf(c.gen); const rs = rowScale[c.gen] || 1;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     const kids = childrenOf(c.id);
     if (!kids.length) return;
     const midX = (a.x+b.x)/2;
-    const busY = a.y + card.h/2 + 26;
-    ctx.beginPath(); ctx.moveTo(midX, a.y + card.h/2); ctx.lineTo(midX, busY); ctx.stroke();
+    const busY = a.y + card.h*rs/2 + 26;
+    ctx.beginPath(); ctx.moveTo(midX, a.y + card.h*rs/2); ctx.lineTo(midX, busY); ctx.stroke();
     const xs = kids.map(k=>pos[k.id]).filter(Boolean).map(p=>p.x);
     if (!xs.length) return;
     ctx.beginPath(); ctx.moveTo(Math.min.apply(null, xs.concat([midX])), busY); ctx.lineTo(Math.max.apply(null, xs.concat([midX])), busY); ctx.stroke();
     kids.forEach(k=>{ const p = pos[k.id]; if (!p) return;
-      const kc = cardOf(k.gen);
-      ctx.beginPath(); ctx.moveTo(p.x, busY); ctx.lineTo(p.x, p.y - kc.h/2 - 4); ctx.stroke(); });
+      const kc = cardOf(k.gen); const krs = rowScale[k.gen] || 1;
+      ctx.beginPath(); ctx.moveTo(p.x, busY); ctx.lineTo(p.x, p.y - kc.h*krs/2 - 4); ctx.stroke(); });
   });
 }
 function drawCard(m, i){
   const p = pos[m.id]; if (!p) return;
   const card = cardOf(m.gen);
-  const w = card.w, h = card.h;
+  const rs = rowScale[m.gen] || 1;
+  const w = card.w*rs, h = card.h*rs;
   const bob = Math.sin(NOW*1.5 + i*1.7) * 3.5;
   const y = p.y + bob;
   const born = m.bornT!==undefined ? clamp((NOW-m.bornT)/0.6,0,1) : 1;
@@ -722,7 +752,7 @@ function drawGenLabels(){
   const rows = {};
   st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return;
     const c = cardOf(m.gen);
-    rows[m.gen] = Math.max(rows[m.gen]||0, p.y + c.h/2);
+    rows[m.gen] = Math.max(rows[m.gen]||0, p.y + c.h*(rowScale[m.gen]||1)/2);
   });
   const keys = Object.keys(rows).map(Number).sort((a,b)=>a-b);
   keys.forEach((g,i)=>{
@@ -752,9 +782,9 @@ function drawHud(){
   // top bar
   ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,12,W-36,78,34); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
-  coinIcon(672,51,19); text(fmt(st.coins), 646, 51, 26, '#7a5a1a', 'right');
-  gemIcon(548,51,17); text(an(st.gems), 524, 51, 26, '#2e6a8a', 'right');
-  crownIcon(428,51,15); text(an(st.crowns), 402, 51, 26, '#8a6420', 'right');
+  coinIcon(672,51,19); fitText(fmt(st.coins), 646, 51, 26, '#7a5a1a', 'right', 102);
+  gemIcon(548,51,17); fitText(an(st.gems), 524, 51, 26, '#2e6a8a', 'right', 104);
+  crownIcon(428,51,15); fitText(an(st.crowns), 402, 51, 26, '#8a6420', 'right', 158);
   ctx.fillStyle='#cdb8ec'; rr(34,24,196,54,26); ctx.fill();
   text('لفل '+an(playerLv()), 132, 42, 22, '#4a3a78');
   text(playerTitle(), 132, 64, 18, '#5a4a88', 'center', 'normal');
@@ -762,17 +792,17 @@ function drawHud(){
   ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,96,W-36,66,30); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=2.5; ctx.stroke();
   text('ثروة العيلة', 686, 114, 18, '#8a7566', 'right', 'normal');
-  text(fmt(wealth()), 686, 140, 30, '#7a5a1a', 'right');
+  fitText(fmt(wealth()), 686, 140, 30, '#7a5a1a', 'right', 400);
   const inc = totalRate();
   ctx.fillStyle='#a9dfc0'; rr(34,108,190,42,21); ctx.fill();
-  text('+'+fmt(inc)+' / ث', 129, 129, 22, '#2e5a40');
+  fitText('+'+fmt(inc)+' / ث', 129, 129, 22, '#2e5a40', 'center', 168);
   // goal ribbon
   const goal = nextGoal();
   ctx.fillStyle='rgba(255,252,244,.9)'; rr(18,168,W-36,52,26); ctx.fill();
   if (goal){
     const p = clamp(st.coins/goal.price,0,1);
     ctx.fillStyle='#ef7d9b'; rr(26,176,(W-52)*p,36,18); ctx.fill();
-    text('بنجمع لـ: '+goal.label+' ('+fmt(goal.price)+')', W/2, 194, 21, p>0.55?'#fff':'#7a5a4a');
+    fitText('بنجمع لـ: '+goal.label+' ('+fmt(goal.price)+')', W/2, 194, 21, p>0.55?'#fff':'#7a5a4a', 'center', 620);
   } else text('العيلة وصلت لأعلى حاجة!', W/2, 194, 21, '#7a5a4a');
   // gift button
   const gx=676, gy=262;
