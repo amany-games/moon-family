@@ -1,4 +1,4 @@
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const CACHE = 'moonfam-' + VERSION;
 const FILES = [
   './', './index.html', './game.js', './manifest.json',

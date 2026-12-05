@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.8.0';
+const GAME_VER = '1.9.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -73,29 +73,39 @@ const STAGES = [
 ];
 const stageOf = age => STAGES.find(s=>age<=s.max) || STAGES[STAGES.length-1];
 const JOBS = {
-  cook:{ name:'طباخ', mult:1.25, happy:8,  desc:'دخل حلو وحب في البيت' },
-  eng: { name:'مهندس', mult:1.7, happy:-5, desc:'أعلى دخل، بس تعب' },
-  art: { name:'فنان', mult:0.95, happy:14, desc:'دخل أقل وسعادة أعلى' },
-  doc: { name:'دكتور', mult:1.35, happy:10, desc:'يعالج العيلة والقرية' },
+  cook:{ name:'طباخ', mult:1.25, happy:8, desc:'دخل حلو وحب في البيت' },
+  eng:{ name:'مهندس', mult:1.7, happy:-5, desc:'أعلى دخل، بس تعب' },
+  art:{ name:'فنان', mult:0.95, happy:14, desc:'دخل أقل وسعادة أعلى' },
+  doc:{ name:'دكتور', mult:1.35, happy:10, desc:'يعالج العيلة والقرية' },
+  pharm:{ name:'صيدلي', mult:1.3, happy:6, desc:'أدوية ونصايح للعيلة' },
+  teach:{ name:'مدرس', mult:1.1, happy:10, desc:'بيعلّم العيال' },
+  carp:{ name:'نجار', mult:1.3, happy:2, desc:'شغل إيد بدخل كويس' },
+  tail:{ name:'خياط', mult:1.15, happy:6, desc:'هدوم حلوة للعيلة' },
+  nurse:{ name:'ممرض', mult:1.15, happy:10, desc:'حنين وبيرعى الكل' },
+  barber:{ name:'حلاق', mult:1.05, happy:8, desc:'قعدة وضحك وزباين' },
+  shop:{ name:'بقال', mult:1.2, happy:4, desc:'دكانة الحي' },
+  farmer:{ name:'مزارع', mult:1.1, happy:6, desc:'أرض وخير' },
+  driver:{ name:'سائق', mult:1.2, happy:0, desc:'طول اليوم في الطريق' },
+  acct:{ name:'محاسب', mult:1.45, happy:-3, desc:'أرقام ودخل ثابت' },
+  baker:{ name:'خباز', mult:1.25, happy:6, desc:'عيش سخن كل يوم' },
 };
 const FRAMES = ['#f5b8c9','#a9c8ef','#a9dfc0','#f5dfa8','#cdb8ec','#f5efa8'];
 const FRAME_NAMES = ['وردي','أزرق','نعناعي','عسلي','موف','أصفر'];
 const STICKERS = ['none','glasses','crown','bow'];
 const STICKER_NAMES = { none:'بدون', glasses:'نظارة', crown:'تاج', bow:'فيونكة' };
-const BOY_NAMES = ['سليم','يوسف','حمزة','زين','آدم','مالك','عمر'];
-const GIRL_NAMES = ['لينا','ملك','حبيبة','نور','سارة','جميلة','رنا'];
-const MAN_NAMES = ['كريم','طارق','حسن','مصطفى','أمين','شريف'];
-const WOMAN_NAMES = ['هبة','منى','ياسمين','رنا','سلمى','أميرة'];
-const MID_M = ['محمد','أحمد','علي','حسن'];
-const MID_F = ['فاطمة','مريم','هدى','سلمى'];
-/* a name nobody in the family has yet: pool first, then pool + middle name, then a numbered fallback */
+const BOY_NAMES = ['سليم','يوسف','حمزة','زين','آدم','مالك','عمر','ياسين','خالد','إبراهيم','إسماعيل','أنس','بلال','تامر','جاسر','حازم','رامي','زياد','سيف','شادي','صلاح','طه','عادل','عاصم','عبدالله','علي','فارس','فادي','فريد','قيس','كريم','لؤي','ماجد','محمد','محمود','مروان','مصطفى','معاذ','منير','مهدي','ناصر','نبيل','هاني','هشام','وائل','وليد','يحيى','يونس','أيمن','أسامة','إياد','باسل','بدر','جمال','حسام','حمدي','رضا','ريان','سعد','سامح','طارق','ضياء','عثمان','غسان','كمال','مراد','نادر','هيثم'];
+const GIRL_NAMES = ['لينا','ملك','حبيبة','نور','سارة','جميلة','رنا','مريم','هدى','فاطمة','آية','أسماء','إيمان','أميرة','ياسمين','هبة','منى','سلمى','دعاء','ندى','نهى','رحمة','رودينا','روان','شيماء','صفاء','عائشة','عبير','علا','غادة','فرح','كوثر','لمياء','ليلى','مروة','مي','ميار','نجلاء','نرمين','هالة','هند','هاجر','وفاء','ولاء','يسرا','زينب','جنى','جودي','حنان','خلود','دينا','ريم','سماح','سمر','شهد','شروق','إسراء','بسمة','تسنيم','أروى','رغد','لجين','لارا','تالين','جيهان','نيرة','سهى','منال'];
+const MAN_NAMES = ['كريم','طارق','حسن','مصطفى','أمين','شريف','عماد','حاتم','ربيع','سمير','صبري','فتحي','ممدوح','نصر','وجدي','ياسر','أشرف','إيهاب','بهاء','توفيق','رأفت','سعيد','عصام','فؤاد','لطفي','مجدي','نجيب','هلال'];
+const WOMAN_NAMES = ['هبة','منى','ياسمين','رنا','سلمى','أميرة','سوسن','سعاد','نادية','ثريا','فاتن','كريمة','لبنى','مها','نجوى','هدير','وسام','سناء','أمل','عفاف','بثينة','داليا','غدير','ريهام','شاهندة'];
+/* one-word names only: a name nobody in the family has yet */
 function uniqueName(pool, mids, start, taken, used){
   const isFree = n => !taken.includes(n) && !(used && used[n]);
-  for (let i=0;i<pool.length;i++){ const n = pool[((start+i)%pool.length+pool.length)%pool.length]; if (isFree(n)) return n; }
-  for (let i=0;i<mids.length;i++){ const n = pool[start%pool.length]+' '+mids[i]; if (isFree(n)) return n; }
-  const base = pool[start%pool.length]; let k = 2;
-  while (!isFree(base+' '+arDigits(String(k)))) k++;
-  return base+' '+arDigits(String(k));
+  const n0 = pool.length, st0 = ((start%n0)+n0)%n0;
+  for (let i=0;i<n0;i++){ const n = pool[(st0+i)%n0]; if (isFree(n)) return n; }
+  const all = [].concat(BOY_NAMES, GIRL_NAMES, MAN_NAMES, WOMAN_NAMES);
+  for (let i=0;i<all.length;i++){ const n = all[(st0*7+i)%all.length]; if (isFree(n)) return n; }
+  let k = 2; while (!isFree(pool[st0]+arDigits(String(k)))) k++;
+  return pool[st0]+arDigits(String(k));
 }
 const TRAITS = ['بيحب الطبخ','ضحكته حلوة','بيحب الزرع','بيساعد في البيت','بيحب القعدة','شغوف بالرسم'];
 const HOUSE = [
@@ -113,19 +123,19 @@ const DECOR = [
   { id:'fountain', name:'نافورة',    price:1500, desc:'بتزيّن الحوش بصوت الماية' },
 ];
 const VILLAGE = [
-  { id:'farm',     name:'مزرعة',      price:1800,  rate:6,  happy:2,  desc:'خضار وفاكهة للعيلة',      color:'#a9dfc0', job:'eng', need:2 },
-  { id:'bakery',   name:'مخبز',       price:2600,  rate:9,  happy:3,  desc:'عيش وحلويات بتتباع',      color:'#f5d9a8', job:'cook', need:2 },
-  { id:'school',   name:'مدرسة',      price:3600,  rate:8,  happy:5,  desc:'العيال بيتعلموا فيها',    color:'#bcd8f5', job:'art', need:3 },
-  { id:'clinic',   name:'عيادة',      price:4200,  rate:7,  happy:7,  desc:'العيلة بتتعافى بسرعة',    color:'#f5c1c1', job:'doc', need:2 },
-  { id:'workshop', name:'ورشة',       price:5200,  rate:13, happy:2,  desc:'تصليح ونجارة بدخل حلو',   color:'#d8c7a8', job:'eng', need:2 },
-  { id:'cafe',     name:'قهوة',       price:6400,  rate:15, happy:5,  desc:'أشهر قهوة في القرية',     color:'#e2c9a6', job:'cook', need:3 },
-  { id:'library',  name:'مكتبة',      price:7800,  rate:14, happy:7,  desc:'كتب وحكايات للعيال',      color:'#cbd3ea', job:'art', need:2 },
-  { id:'tower',    name:'برج القمر',  price:14000, rate:30, happy:10, desc:'أعلى حاجة في القرية',     color:'#c9b6e4', job:'eng', need:2 },
+  { id:'farm',     name:'مزرعة',      price:1800,  rate:6,  happy:2,  desc:'خضار وفاكهة للعيلة',      color:'#a9dfc0', jobs:['farmer','eng','driver'], need:2 },
+  { id:'bakery',   name:'مخبز',       price:2600,  rate:9,  happy:3,  desc:'عيش وحلويات بتتباع',      color:'#f5d9a8', jobs:['baker','cook'], need:2 },
+  { id:'school',   name:'مدرسة',      price:3600,  rate:8,  happy:5,  desc:'العيال بيتعلموا فيها',    color:'#bcd8f5', jobs:['teach','art'], need:3 },
+  { id:'clinic',   name:'عيادة',      price:4200,  rate:7,  happy:7,  desc:'العيلة بتتعافى بسرعة',    color:'#f5c1c1', jobs:['doc','pharm','nurse'], need:2 },
+  { id:'workshop', name:'ورشة',       price:5200,  rate:13, happy:2,  desc:'تصليح ونجارة بدخل حلو',   color:'#d8c7a8', jobs:['carp','eng','tail'], need:2 },
+  { id:'cafe',     name:'قهوة',       price:6400,  rate:15, happy:5,  desc:'أشهر قهوة في القرية',     color:'#e2c9a6', jobs:['cook','barber','shop'], need:3 },
+  { id:'library',  name:'مكتبة',      price:7800,  rate:14, happy:7,  desc:'كتب وحكايات للعيال',      color:'#cbd3ea', jobs:['teach','acct'], need:2 },
+  { id:'tower',    name:'برج القمر',  price:14000, rate:30, happy:10, desc:'أعلى حاجة في القرية',     color:'#c9b6e4', jobs:['eng','acct'], need:2 },
 ];
 const CHAR_SHOP = [
-  { id:'chef',   name:'عم فتحي',   desc:'طباخ مشهور ينضم للعيلة', price:5, cur:'gems',   job:'cook', gender:'m' },
-  { id:'artist', name:'أستاذ نبيل', desc:'فنان بيجيب حب وفرح',     price:3, cur:'crowns', job:'art',  gender:'m' },
-  { id:'nurse',  name:'مدام سعاد',  desc:'ممرضة حنينة تنضم للعيلة', price:6, cur:'gems',   job:'cook', gender:'f' },
+  { id:'chef',   name:'فتحي',   desc:'طباخ مشهور ينضم للعيلة', price:5, cur:'gems',   job:'cook', gender:'m' },
+  { id:'artist', name:'نبيل', desc:'فنان بيجيب حب وفرح',     price:3, cur:'crowns', job:'art',  gender:'m' },
+  { id:'nurse',  name:'سعاد',  desc:'ممرضة حنينة تنضم للعيلة', price:6, cur:'gems',   job:'cook', gender:'f' },
 ];
 const STORY = [
   { id:'s0', title:'البداية', trig:st=>true, reward:{crowns:1,xp:5},
@@ -161,6 +171,20 @@ function normalize(){
   if(!st.story) st.story = {done:[]};
   if(!st.couples) st.couples = [];
   if(!st.members || !st.members.length) seedFounders();
+  fixNames();
+}
+function fixNames(){
+  const seen = {};
+  st.members.forEach(m=>{
+    let n = String(m.name||'').trim().split(/\s+/)[0].replace(/[٠-٩0-9]+$/,'');
+    if (!n) n = m.gender==='f' ? 'نور' : 'سليم';
+    if (seen[n]){
+      const taken = st.members.map(x=>x.name).concat(Object.keys(seen));
+      const pool = m.gender==='f' ? GIRL_NAMES : BOY_NAMES;
+      n = uniqueName(pool, null, Math.floor(Math.random()*500), taken, seen);
+    }
+    seen[n] = 1; m.name = n;
+  });
 }
 function addMember(o){
   const m = Object.assign({ id:st.nextId++, gender:'m', variant:'a', name:'', age:0, lv:1, job:null, happy:70,
@@ -235,6 +259,7 @@ function describe(m){
   else if (m.job==='eng') base = 'مهندس شاطر وبيسهر على راحة العيلة';
   else if (m.job==='cook') base = 'طباخ ماهر وأكل بيته حكاية';
   else if (m.job==='art') base = 'فنان بيحب الرسم والغنا وبيفرح البيت';
+  else if (m.job && JOBS[m.job]) base = JOBS[m.job].name+' شاطر، '+JOBS[m.job].desc;
   else base = 'بيدور على شغل يناسبه';
   if (m.happy >= 75) base += '، ومبسوط';
   else if (m.happy < 50) base += '، وشكله زهقان';
@@ -251,6 +276,7 @@ function momentOf(m){
   if (m.job==='cook') return pick(['بيطبخ','بيجرب وصفة','بيجهّز الغدا']);
   if (m.job==='eng') return pick(['رايح الشغل','بيراجع شغل','بيرسم مخطط']);
   if (m.job==='art') return pick(['بيرسم','بيغني','بيشتغل على لوحة']);
+  if (m.job && JOBS[m.job]) return pick(['في شغله','بيشتغل بهمة','بيجهّز لشغله']);
   return pick(['بيدور على شغل','بيقرا إعلانات','قاعد مع جيرانه']);
 }
 let moments = [];
@@ -416,17 +442,17 @@ function candidateList(m){
   const usedNames = {};
   const jobKeys = Object.keys(JOBS);
   for (let i=0;i<3;i++){
-    const name = uniqueName(pool, opposite==='m'?MID_M:MID_F, i*3 + st.members.length, taken, usedNames);
+    const name = uniqueName(pool, null, Math.floor(Math.random()*500) + i*17, taken, usedNames);
     usedNames[name] = 1;
     const ages = [clamp(m.age-4,18,58), clamp(m.age+2,18,60), clamp(m.age+10,20,64)];
     out.push({ name, gender:opposite, age: ages[i%3], variant: ['b','a','b'][i%3], frame: [0,1,0][i%3], sticker: ['none','glasses','none'][i%3],
-      job: jobKeys[i%jobKeys.length], trait: pick(TRAITS) });
+      job: jobKeys[(Math.floor(Math.random()*jobKeys.length) + i*5) % jobKeys.length], trait: pick(TRAITS) });
   }
   return out;
 }
 function openPartner(m){ ui.sel = m; ui.cands = candidateList(m); openSheet('partner'); }
 function marry(m, cand){
-  const sp = addMember({ gender:cand.gender, variant:cand.variant||'b', name:cand.name, age:cand.age, job:cand.job, sticker:cand.sticker||'none',
+  const sp = addMember({ gender:cand.gender, variant:cand.variant||'b', name:(st.members.some(x=>x.name===cand.name) ? uniqueName(cand.gender==='f'?WOMAN_NAMES:MAN_NAMES, null, Math.floor(Math.random()*500), st.members.map(x=>x.name), null) : cand.name), age:cand.age, job:cand.job, sticker:cand.sticker||'none',
     gen:m.gen, happy:75, frame: cand.frame!==undefined ? cand.frame : (cand.gender==='f'?0:1) });
   m.spouseId = sp.id; sp.spouseId = m.id;
   let c = st.couples.find(c=>c.id===m.coupleId);
@@ -454,7 +480,7 @@ function train(m, key){
 }
 function babyNameCands(gender){
   const pool = gender==='m' ? BOY_NAMES : GIRL_NAMES;
-  const mids = gender==='m' ? MID_M : MID_F;
+  const mids = null;
   const taken = st.members.map(x=>x.name);
   const used = {}, out = [];
   let k = 0;
@@ -480,6 +506,7 @@ function openBaby(coupleId){
   if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز للبيبي'); return; }
   ui.candCouple = coupleId;
   ui.babyGender = nextBabyGender(coupleId);
+  ui.namePool = Math.floor(Math.random()*500);
   ui.nameCands = babyNameCands(ui.babyGender);
   openSheet('name');
 }
@@ -488,7 +515,7 @@ function confirmBaby(name){
   const cost = babyCost(c.id);
   if (st.coins < cost){ sfx('sad'); return; }
   if (st.members.some(x=>x.name===name)){
-    name = uniqueName(ui.babyGender==='m'?BOY_NAMES:GIRL_NAMES, ui.babyGender==='m'?MID_M:MID_F, st.members.length, st.members.map(x=>x.name), null);
+    name = uniqueName(ui.babyGender==='m'?BOY_NAMES:GIRL_NAMES, null, st.members.length, st.members.map(x=>x.name), null);
   }
   st.coins -= cost;
   const b = addMember({ gender:ui.babyGender, name, age:0, gen:c.gen+1, parentCouple:c.id,
@@ -508,10 +535,11 @@ function staffBonus(id){
   const sf = staffOf(id);
   const wMul = 1 + 0.3*sf.w;
   const m = sf.mgr ? byId(sf.mgr) : null;
-  const mMul = (m && m.job === v.job) ? 1.6 : (m ? 1.15 : 1);
+  const mMul = (m && v.jobs.includes(m.job)) ? 1.6 : (m ? 1.15 : 1);
   return wMul*mMul;
 }
-function managerFits(id, m){ const v = VILLAGE.find(z=>z.id===id); return !!(v && m && m.job === v.job); }
+function managerFits(id, m){ const v = VILLAGE.find(z=>z.id===id); return !!(v && m && v.jobs.includes(m.job)); }
+function jobsText(v){ return v.jobs.map(k=>JOBS[k].name).join(' أو '); }
 function eligibleManagers(id){
   return st.members.filter(m=>m.job && stageOf(m.age).id !== 'baby' && stageOf(m.age).id !== 'child' && stageOf(m.age).id !== 'teen');
 }
@@ -534,7 +562,7 @@ function setManager(id, memberId){
   const v = VILLAGE.find(z=>z.id===id); if (!v) return;
   const sf = staffOf(id);
   const m = memberId ? byId(memberId) : null;
-  if (m && m.job !== v.job){ toast(v.name+' عايزة '+JOBS[v.job].name); return; }
+  if (m && !v.jobs.includes(m.job)){ toast(v.name+' عايزة '+jobsText(v)); return; }
   sf.mgr = m ? m.id : null;
   sfx('tap'); toast(m ? m.name+' بقى مدير '+v.name : 'اتشال المدير');
   save();
@@ -570,7 +598,7 @@ function buyChar(c){
   const bal = c.cur==='gems' ? st.gems : st.crowns;
   if (bal < c.price){ sfx('sad'); toast(c.cur==='gems'?'محتاجة ألماس أكتر':'محتاجة تيجان أكتر'); return; }
   if (c.cur==='gems') st.gems -= c.price; else st.crowns -= c.price;
-  const m = addMember({ gender:c.gender, variant:'b', name:c.name, age:26, job:c.job, gen:0, happy:78,
+  const m = addMember({ gender:c.gender, variant:'b', name:(st.members.some(x=>x.name===c.name) ? uniqueName(c.gender==='f'?WOMAN_NAMES:MAN_NAMES, null, Math.floor(Math.random()*500), st.members.map(x=>x.name), null) : c.name), age:26, job:c.job, gen:0, happy:78,
     frame: c.gender==='f'?0:1 });
   confetti(40); sfx('wed'); toast(c.name+' انضم للعيلة'); addXp(10);
   const p = pos[m.id] || {x:360,y:400}; sparkle(p.x,p.y); save();
@@ -1102,26 +1130,34 @@ function drawNameSheet(){
 /* ---------- job sheet ---------- */
 function drawJobSheet(){
   const m = ui.jobFor || ui.sel; if (!m) return;
-  const {bx,bw,by} = drawSheetFrame('شغل '+m.name, 330, 668);
+  const {bx,bw,by} = drawSheetFrame('شغل '+m.name, 240, 920);
   hit.rows.length = 0;
-  text('كل شغل بيدي دخل وسعادة بشكل مختلف', W/2, by+96, 19, '#8a7566', 'center', 'normal');
-  Object.keys(JOBS).forEach((k,i)=>{
-    const j = JOBS[k], ry = by+126 + i*166;
+  const keys = Object.keys(JOBS), per = 6, pages = Math.ceil(keys.length/per);
+  ui.jobPage = clamp(ui.jobPage||0, 0, pages-1);
+  text('كل شغل بيدي دخل وسعادة بشكل مختلف', W/2, by+96, 18, '#8a7566', 'center', 'normal');
+  keys.slice(ui.jobPage*per, ui.jobPage*per+per).forEach((k,i)=>{
+    const j = JOBS[k], ry = by+120 + i*102;
     const cur = m.job===k;
-    ctx.fillStyle = cur ? '#dff0e4' : '#fdf3e3'; rr(bx+18, ry, bw-36, 150, 22); ctx.fill();
+    ctx.fillStyle = cur ? '#dff0e4' : '#fdf3e3'; rr(bx+18, ry, bw-36, 92, 20); ctx.fill();
     ctx.strokeStyle = cur ? '#7ab648' : 'rgba(120,90,70,.25)'; ctx.lineWidth = cur?4:2.5; ctx.stroke();
-    text(j.name, bx+bw-40, ry+36, 27, '#4a3b32', 'right');
-    text(j.desc, bx+bw-40, ry+72, 19, '#8a7566', 'right', 'normal');
-    text('دخل ×'+dec(j.mult)+'  •  سعادة '+(j.happy>0?'+':'−')+arDigits(Math.abs(j.happy)), bx+bw-40, ry+104, 19, '#7a5a1a', 'right', 'normal');
+    text(j.name, bx+bw-40, ry+28, 25, '#4a3b32', 'right');
+    fitText(j.desc, bx+bw-40, ry+58, 16, '#8a7566', 'right', bw-230);
+    text('دخل ×'+dec(j.mult)+' · سعادة '+(j.happy>0?'+':(j.happy<0?'−':''))+arDigits(Math.abs(j.happy)), bx+bw-40, ry+80, 15, '#7a5a1a', 'right', 'normal');
     if (!cur){
-      ctx.fillStyle='#cdb8ec'; rr(bx+40, ry+92, 120, 44, 20); ctx.fill();
-      text(m.job?'غيّر':'اختار', bx+100, ry+114, 21, '#4a3a78');
-      hit.rows.push({id:'job_'+k, x:bx+40, y:ry+92, w:120, h:44});
+      ctx.fillStyle='#cdb8ec'; rr(bx+36, ry+24, 110, 44, 20); ctx.fill();
+      text(m.job?'غيّر':'اختار', bx+91, ry+46, 20, '#4a3a78');
+      hit.rows.push({id:'job_'+k, x:bx+36, y:ry+24, w:110, h:44});
     } else {
-      ctx.fillStyle='#a9dfc0'; rr(bx+40, ry+92, 120, 44, 20); ctx.fill();
-      text('شغال', bx+100, ry+114, 21, '#2e5a40');
+      ctx.fillStyle='#a9dfc0'; rr(bx+36, ry+24, 110, 44, 20); ctx.fill();
+      text('شغال', bx+91, ry+46, 20, '#2e5a40');
     }
   });
+  const py = by+120+per*102+4;
+  ctx.fillStyle='#e8e0d2'; rr(bx+30, py, 130, 46, 20); ctx.fill();
+  text('السابق', bx+95, py+23, 18, '#6a5546'); hit.rows.push({id:'jobprev', x:bx+30, y:py, w:130, h:46});
+  ctx.fillStyle='#e8e0d2'; rr(bx+bw-160, py, 130, 46, 20); ctx.fill();
+  text('التالي', bx+bw-95, py+23, 18, '#6a5546'); hit.rows.push({id:'jobnext', x:bx+bw-160, y:py, w:130, h:46});
+  text(an(ui.jobPage+1)+' / '+an(pages), W/2, py+23, 18, '#8a7566', 'center', 'normal');
 }
 /* ---------- shop ---------- */
 function drawShopSheet(){
@@ -1255,7 +1291,7 @@ function drawPlotSheet(){
     drawPortrait(fake, bx+bw-56, my+46, 20, false);
     text(mgr.name+' · '+JOBS[mgr.job].name, bx+bw-84, my+46, 18, managerFits(v.id, mgr) ? '#2e6a4a' : '#8a7566', 'right', 'normal');
   } else {
-    text('من غير مدير · محتاجة '+JOBS[v.job].name, bx+bw-44, my+46, 17, '#a08a76', 'right', 'normal');
+    fitText('من غير مدير · محتاجة '+jobsText(v), bx+bw-44, my+46, 16, '#a08a76', 'right', bw-250);
   }
   ctx.fillStyle = '#cdb8ec'; rr(bx+40, my+13, 120, 42, 18); ctx.fill();
   text('غيّر', bx+100, my+34, 19, '#4a3a78');
@@ -1275,8 +1311,8 @@ function drawStaffPick(){
   const v = VILLAGE.find(z=>z.id===ui.plotId); if (!v) return;
   const {bx,bw,by} = drawSheetFrame('مدير '+v.name, 240, 700);
   hit.rows.length = 0;
-  text('اختاري حد من العيلة · الشغل المناسب: '+JOBS[v.job].name, W/2, by+92, 17, '#8a7566', 'center', 'normal');
-  const list = eligibleManagers(v.id).slice(0,5);
+  fitText('الشغل المناسب: '+jobsText(v), W/2, by+92, 17, '#8a7566', 'center', bw-60);
+  const list = eligibleManagers(v.id).sort((x,y)=>managerFits(v.id,y)-managerFits(v.id,x)).slice(0,5);
   if (!list.length) text('مفيش حد كبير في العيلة لسه', W/2, by+160, 19, '#a08a76');
   list.forEach((m,i)=>{
     const ry = by+124 + i*82;
@@ -1466,6 +1502,8 @@ function doRow(id, x, y){
   if (id==='tr_love' && m){ train(m, 'love'); return; }
   if (id.indexOf('plot_')===0){ ui.plotId = id.slice(5); openSheet('plot'); return; }
   if (id==='plotbuy'){ const pv = VILLAGE.find(z=>z.id===ui.plotId); if (pv) buyVillage(pv); return; }
+  if (id==='jobprev'){ ui.jobPage=(ui.jobPage||0)-1; sfx('tap'); return; }
+  if (id==='jobnext'){ ui.jobPage=(ui.jobPage||0)+1; sfx('tap'); return; }
   if (id==='hirew'){ hireWorker(ui.plotId); return; }
   if (id==='setmgr'){ openSheet('staffpick'); return; }
   if (id.indexOf('mgr_')===0){ setManager(ui.plotId, id==='mgr_none' ? null : +id.slice(4)); openSheet('plot'); return; }
@@ -1586,7 +1624,7 @@ function start(){
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
-    staffOf, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, get moment(){ return moments; },
+    staffOf, fixNames, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, get moment(){ return moments; },
   };
   fitCanvas();
   window.addEventListener('resize', fitCanvas);
