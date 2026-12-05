@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.5.5';
+const GAME_VER = '1.6.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -240,6 +240,57 @@ function describe(m){
   return base;
 }
 
+/* ---------- daily-life moments ---------- */
+function momentOf(m){
+  const stg = stageOf(m.age).id;
+  if (stg==='baby') return pick(['بيضحك','بينام','عايز حضن','بيزن شوية']);
+  if (stg==='child') return pick(['بيلعب في الحوش','بيذاكر','بيجري','بيحب الحلويات']);
+  if (stg==='teen') return pick(['بيسمع أغاني','بيذاكر','قاعد مع صحابه','بيلعب كورة']);
+  if (stg==='old') return pick(['بيحكي حكاية','بيشرب شاي','بيتفرج على العيلة']);
+  if (m.job==='cook') return pick(['بيطبخ','بيجرب وصفة','بيجهّز الغدا']);
+  if (m.job==='eng') return pick(['رايح الشغل','بيراجع شغل','بيرسم مخطط']);
+  if (m.job==='art') return pick(['بيرسم','بيغني','بيشتغل على لوحة']);
+  return pick(['بيدور على شغل','بيقرا إعلانات','قاعد مع جيرانه']);
+}
+let moments = [];
+function pickMoment(){
+  if (!st || !st.members.length) return;
+  moments = moments.filter(x=>NOW <= x.until && pos[x.id]);
+  const shownIds = moments.map(x=>x.id);
+  const shownGens = moments.map(x=>{ const m = byId(x.id); return m ? m.gen : -1; });
+  let cands = st.members.filter(m=>pos[m.id] && !shownIds.includes(m.id) && !shownGens.includes(m.gen));
+  if (!cands.length) cands = st.members.filter(m=>pos[m.id] && !shownIds.includes(m.id));
+  if (!cands.length) return;
+  const m = pick(cands);
+  moments.push({ id:m.id, until: NOW + 6.6, text: momentOf(m), born: NOW });
+  if (moments.length > 2) moments.shift();
+}
+function drawMoment(){
+  moments.forEach(mo=>{
+    if (!mo.id || NOW > mo.until) return;
+    const m = byId(mo.id); if (!m) return;
+    const p = pos[m.id]; if (!p) return;
+    const card = cardOf(m.gen); const rs = rowScale[m.gen] || 1;
+    const top = p.y - card.h*rs/2;
+    const pop = clamp((NOW - mo.born)/0.22, 0, 1);
+    const s2 = 0.7 + 0.3*pop;
+    ctx.save(); ctx.translate(p.x, top - 8); ctx.scale(s2, s2);
+    ctx.font = 'bold 15px "Segoe UI", Tahoma, Arial, sans-serif';
+    const tw = Math.min(190, ctx.measureText(mo.text).width + 26);
+    const bh = 34, byy = -bh - 10;
+    ctx.fillStyle = 'rgba(90,70,55,.14)';
+    rr(-tw/2+2, byy+3, tw, bh, 15); ctx.fill();
+    ctx.fillStyle = '#fff4d9';
+    rr(-tw/2, byy, tw, bh, 15); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,120,80,.62)'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = '#fff4d9';
+    ctx.beginPath(); ctx.moveTo(-7, byy+bh-1); ctx.lineTo(7, byy+bh-1); ctx.lineTo(0, byy+bh+9); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(160,120,80,.62)'; ctx.beginPath(); ctx.moveTo(-7,byy+bh-1); ctx.lineTo(0,byy+bh+9); ctx.lineTo(7,byy+bh-1); ctx.stroke();
+    fitText(mo.text, 0, byy+bh/2, 15, '#5a4a3a', 'center', tw-16);
+    ctx.restore();
+  });
+}
+
 /* ---------- effects ---------- */
 const parts = [], toasts = [];
 function coinFly(x,y){ parts.push({t:'coin',x,y,sx:x,sy:y,tx:640,ty:52,age:0,dur:.7}); }
@@ -444,6 +495,7 @@ function confirmBaby(name){
 function villageLv(id){ if (!st.village) st.village = {}; return st.village[id]||0; }
 function villageCost(v){ const lv = villageLv(v.id); return Math.round(v.price * Math.pow(1.9, lv)); }
 function villageRate(){ return VILLAGE.reduce((s,v)=>s + v.rate*villageLv(v.id), 0); }
+function villageHappy(){ return VILLAGE.reduce((s,v)=>s + (v.happy||0)*villageLv(v.id), 0); }
 function buyVillage(v){
   const lv = villageLv(v.id), cost = villageCost(v);
   if (lv >= 3){ toast('المبنى وصل لأعلى مستوى'); return; }
@@ -777,6 +829,7 @@ function drawTree(){
   drawGenLabels();
   drawConnectors();
   st.members.forEach((m,i)=>drawCard(m,i));
+  drawMoment();
 }
 
 /* ---------- hud ---------- */
@@ -1074,7 +1127,10 @@ function drawShopSheet(){
 function drawVillageSheet(quiet){
   const {bx,bw,by} = drawSheetFrame('القرية', 240, 800, quiet);
   hit.rows.length = 0;
-  text('دوس على الأرض عشان تبني أو تطوّر', W/2, by+92, 19, '#8a7566', 'center', 'normal');
+  text('دوس على الأرض عشان تبني أو تطوّر', bx+bw-40, by+92, 17, '#8a7566', 'right', 'normal');
+  const vhNow = villageHappy();
+  ctx.fillStyle = 'rgba(191,232,216,.9)'; rr(bx+20, by+76, 156, 32, 16); ctx.fill();
+  fitText('سعادة العيلة +'+an(vhNow), bx+98, by+92, 16, '#2e5a40', 'center', 140);
   const fx = bx+12, fy = by+112, fw = bw-24, fh = 664;
   const g = ctx.createLinearGradient(0, fy, 0, fy+fh);
   g.addColorStop(0,'#e9f6d4'); g.addColorStop(1,'#d2e8b0');
@@ -1305,7 +1361,7 @@ function draw(){
 }
 
 /* ---------- loop ---------- */
-let last = 0, coinT = 0, saveT = 0, decayT = 0, storyT = 0;
+let last = 0, coinT = 0, saveT = 0, decayT = 0, storyT = 0, momT = 0;
 function tick(ts){
   requestAnimationFrame(tick);
   const t = ts/1000;
@@ -1338,7 +1394,9 @@ function tick(ts){
     if (!m._nextBlink || t > m._nextBlink){ m._blinkUntil = t + 0.13; m._nextBlink = t + rnd(2.4, 5.0); }
   });
   decayT += dt;
-  if (decayT > 30){ decayT = 0; st.members.forEach(m=>{ m.happy = clamp(m.happy - 1, 40, 100); }); }
+  if (decayT > 30){ decayT = 0; const vh = villageHappy()*0.12; st.members.forEach(m=>{ m.happy = clamp(m.happy - 1 + vh, 40, 100); }); }
+  momT += dt;
+  if (momT > 3.2){ momT = 0; pickMoment(); }
   st.dayT = (st.dayT||0) + dt;
   if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); }
   storyT += dt;
@@ -1365,7 +1423,7 @@ function start(){
     openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
-    addMember, byId,
+    addMember, byId, momentOf, pickMoment, villageHappy, draw, get moment(){ return moments; },
   };
   requestAnimationFrame(tick);
   setInterval(save, 15000);
