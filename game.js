@@ -1,5 +1,6 @@
 'use strict';
-/* عيلة القمر v1.2.0 - generations, ageing, decisions, wealth. Original game, original art. */
+/* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
+const GAME_VER = '1.5.1';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -1141,7 +1142,7 @@ function drawSetSheet(){
   ctx.fillStyle='#e8e0d2'; rr(bx+56, by+590, bw-112, 56, 22); ctx.fill();
   text('اللغة: عربي', W/2, by+618, 21, '#6a5546');
   text('اللعبة بتتحفظ لوحدها', W/2, by+690, 19, '#a08a76', 'center', 'normal');
-  text('v1.2.0', W/2, by+726, 17, '#c0b0a0', 'center', 'normal');
+  text('v'+GAME_VER, W/2, by+726, 17, '#c0b0a0', 'center', 'normal');
 }
 /* ---------- custom ---------- */
 function drawCustomSheet(){
