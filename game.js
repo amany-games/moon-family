@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.10.1';
+const GAME_VER = '1.10.2';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -172,6 +172,7 @@ function normalize(){
   if(!st.couples) st.couples = [];
   if(!st.members || !st.members.length) seedFounders();
   fixNames();
+  if (st.genRewarded===undefined) st.genRewarded = Math.max.apply(null, st.members.map(m=>m.gen));
   st.members.forEach(m=>{
     if (m.dead) return;
     if (!m.lifespan || m.lifespan < m.age){
@@ -197,6 +198,7 @@ function rollLifespan(age){
   return Math.max(r, (age||0)+4);
 }
 const isDead = m => !!(m && m.dead);
+const goneFromTree = m => !!(m && m.dead && ((st.day||0) - (m.diedDay||0)) >= 1);
 const alive = () => st.members.filter(m=>!m.dead);
 function die(m){
   if (!m || m.dead) return;
@@ -386,7 +388,7 @@ let rowScale = {};
 function layout(){
   pos = {}; rowScale = {};
   const gens = [];
-  st.members.forEach(m=>{ (gens[m.gen]=gens[m.gen]||[]).push(m); });
+  st.members.forEach(m=>{ if (goneFromTree(m)) return; (gens[m.gen]=gens[m.gen]||[]).push(m); });
   const present = gens.map((l,i)=>l&&l.length?i:-1).filter(i=>i>=0);
   const availW = W - 46 - GEN_MARGIN;
   let cursor = TREE_TOP;
@@ -569,6 +571,7 @@ function confirmBaby(name){
   if (a) a.happy = clamp(a.happy+10,0,100);
   if (bb) bb.happy = clamp(bb.happy+10,0,100);
   confetti(40); sfx('baby'); toast('مبروك! '+name+' جه العيلة'); addXp(8);
+  if ((st.genRewarded===undefined ? 0 : st.genRewarded) < b.gen){ st.genRewarded = b.gen; st.gems += 1; setTimeout(()=>toast('جيل جديد في العيلة! +١ ألماسة'), 1500); }
   ui.sheet = 'member'; ui.sel = b; save();
 }
 function villageLv(id){ if (!st.village) st.village = {}; return st.village[id]||0; }
@@ -622,8 +625,9 @@ function buyVillage(v){
   st.village[v.id] = lv+1;
   st.members.forEach(m=>{ m.happy = clamp(m.happy + (v.happy||0), 0, 100); });
   staffOf(v.id);
+  st.gems += 1;
   sfx('buy'); addXp(6);
-  toast(lv ? v.name+' اتطوّر' : 'بنينا '+v.name+' في القرية');
+  toast((lv ? v.name+' اتطوّر' : 'بنينا '+v.name+' في القرية')+' · +١ ألماسة');
   save();
 }
 function buyHouse(){
@@ -667,8 +671,8 @@ function advanceStory(){
   ui.storyLine++;
   if (ui.storyLine >= s.lines.length){
     if (!st.story.done.includes(s.id)) st.story.done.push(s.id);
-    st.crowns += s.reward.crowns; addXp(s.reward.xp);
-    sfx('gift'); toast('خلصنا فصل '+s.title+'! +'+an(s.reward.crowns)+' تاج');
+    st.crowns += s.reward.crowns; st.gems += 1; addXp(s.reward.xp);
+    sfx('gift'); toast('خلصنا فصل '+s.title+'! +'+an(s.reward.crowns)+' تاج و١ ألماسة');
     ui.sheet = null; ui.storyId = null; save();
   } else sfx('pop');
 }
@@ -855,9 +859,9 @@ function drawTreePanel(){
 function drawConnectors(){
   ctx.strokeStyle='rgba(120,90,70,.5)'; ctx.lineWidth=4; ctx.lineCap='round';
   st.couples.forEach(c=>{
-    const a = pos[c.a], b = pos[c.b]; if (!a || !b) return;
+    let a = pos[c.a], b = pos[c.b]; if (!a && !b) return; if (!a) a = b; if (!b) b = a;
     const card = cardOf(c.gen); const rs = rowScale[c.gen] || 1;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    if (a !== b){ ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
     const kids = childrenOf(c.id);
     if (!kids.length) return;
     const midX = (a.x+b.x)/2;
@@ -1456,12 +1460,28 @@ function drawSetSheet(){
   ctx.fillStyle = st.snd.on?'#a9dfc0':'#ddd5c5'; rr(bx+56, by+510, bw-112, 62, 24); ctx.fill();
   text(st.snd.on?'الصوت شغال':'الصوت مقفول', W/2, by+541, 24, '#2e5a40');
   hit.rows.push({id:'mute', x:bx+56, y:by+510, w:bw-112, h:62});
-  ctx.fillStyle='#e8e0d2'; rr(bx+56, by+590, bw-112, 56, 22); ctx.fill();
-  text('اللغة: عربي', W/2, by+618, 21, '#6a5546');
+  const nd = st.members.filter(m=>m.dead).length;
+  ctx.fillStyle='#d9d3e6'; rr(bx+56, by+590, bw-112, 56, 22); ctx.fill();
+  text('اللي راحوا ('+an(nd)+')', W/2, by+618, 21, '#4a3a78');
+  hit.rows.push({id:'departed', x:bx+56, y:by+590, w:bw-112, h:56});
   text('اللعبة بتتحفظ لوحدها', W/2, by+690, 19, '#a08a76', 'center', 'normal');
   text('v'+GAME_VER, W/2, by+726, 17, '#c0b0a0', 'center', 'normal');
 }
 /* ---------- custom ---------- */
+function drawDepartedSheet(){
+  const {bx,bw,by} = drawSheetFrame('اللي راحوا', 240, 760);
+  hit.rows.length = 0;
+  const dead = st.members.filter(m=>m.dead).sort((a,b)=>(b.diedDay||0)-(a.diedDay||0));
+  if (!dead.length) text('الحمد لله، لسه مفيش حد راح', W/2, by+200, 21, '#8a7566', 'center', 'normal');
+  dead.slice(0,8).forEach((m,i)=>{
+    const ry = by+92 + i*76;
+    ctx.fillStyle='#efeaf4'; rr(bx+24, ry, bw-48, 66, 18); ctx.fill();
+    const sp = m.spouseId ? byId(m.spouseId) : null;
+    text(m.name, bx+bw-46, ry+24, 22, '#4a3b32', 'right');
+    fitText('عاش '+an(m.age)+' سنة'+(sp ? ' · متجوز '+sp.name : ''), bx+bw-46, ry+50, 16, '#8a8090', 'right', bw-100);
+  });
+  if (dead.length>8) text('و '+an(dead.length-8)+' كمان', W/2, by+92+8*76+14, 17, '#8a8090', 'center', 'normal');
+}
 function drawCustomSheet(){
   const m = ui.sel; if (!m) return;
   const {bx,bw,by} = drawSheetFrame('زيّن كارت '+m.name, 330, 706);
@@ -1573,6 +1593,7 @@ function doRow(id, x, y){
   if (id==='plotbuy'){ const pv = VILLAGE.find(z=>z.id===ui.plotId); if (pv) buyVillage(pv); return; }
   if (id==='jobprev'){ ui.jobPage=(ui.jobPage||0)-1; sfx('tap'); return; }
   if (id==='jobnext'){ ui.jobPage=(ui.jobPage||0)+1; sfx('tap'); return; }
+  if (id==='departed'){ openSheet('departed'); return; }
   if (id==='hirew'){ hireWorker(ui.plotId); return; }
   if (id==='setmgr'){ openSheet('staffpick'); return; }
   if (id.indexOf('mgr_')===0){ setManager(ui.plotId, id==='mgr_none' ? null : +id.slice(4)); openSheet('plot'); return; }
@@ -1617,6 +1638,7 @@ function draw(){
   else if (ui.sheet==='job') drawJobSheet();
   else if (ui.sheet==='shop') drawShopSheet();
   else if (ui.sheet==='set') drawSetSheet();
+  else if (ui.sheet==='departed') drawDepartedSheet();
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
   else if (ui.sheet==='village'){ drawVillageSheet(false); }
