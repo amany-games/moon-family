@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.10.5';
+const GAME_VER = '1.11.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -273,6 +273,14 @@ function rateOf(m){
     const j = JOBS[m.job];
     r *= (stg.id==='old') ? 1 + (j.mult-1)*0.5 : j.mult;
   }
+  if (m.job && JOBS[m.job]){
+    if (m.sector==='priv') r *= 1.12;
+    if (m.field && FIELDS[m.field] && FIELDS[m.field].jobs.includes(m.job)) r *= 1.1;
+  }
+  if (m.eduMul) r *= (1 + m.eduMul);
+  const dnow = st.day||0;
+  if (m.awayUntil > dnow) return 0;
+  if (m.sickUntil > dnow) r *= 0.5;
   r *= (1 + 0.5*(m.lv-1));
   r *= (0.80 + clamp(m.skill||50,0,100)/100*0.50);
   r *= (0.85 + clamp(m.happy,0,100)/100*0.30);
@@ -493,7 +501,7 @@ function candidateList(m){
     usedNames[name] = 1;
     const ages = [clamp(m.age-4,18,58), clamp(m.age+2,18,60), clamp(m.age+10,20,64)];
     out.push({ name, gender:opposite, age: ages[i%3], variant: ['b','a','b'][i%3], frame: [0,1,0][i%3], sticker: ['none','glasses','none'][i%3],
-      job: jobKeys[(Math.floor(Math.random()*jobKeys.length) + i*5) % jobKeys.length], trait: pick(TRAITS) });
+      job: null, trait: pick(TRAITS) });
   }
   return out;
 }
@@ -554,6 +562,111 @@ function babyBlock(coupleId){
   const w = [byId(c.a), byId(c.b)].find(x=>x && x.gender==='f');
   if (w && !w.dead && w.age >= 50) return w.name+' عدّت ٥٠ سنة، مينفعش تخلف تاني';
   return null;
+}
+/* ---------- decisions ---------- */
+const FIELDS = {
+  health:{ name:'الصحة', jobs:['doc','pharm','nurse'] },
+  edu:{ name:'التعليم', jobs:['teach'] },
+  food:{ name:'الأكل', jobs:['cook','baker','shop','farmer'] },
+  craft:{ name:'الصنعة والطريق', jobs:['carp','tail','barber','driver'] },
+  biz:{ name:'الهندسة والحسابات', jobs:['eng','acct'] },
+  art:{ name:'الفن', jobs:['art'] },
+};
+const pendingOf = m => (st.pending||[]).filter(d=>d.mid===m.id);
+function hasPending(k, m){ return (st.pending||[]).some(d=>d.k===k && d.mid===m.id); }
+function addPending(k, m, extra){
+  if (!st.pending) st.pending = [];
+  if (hasPending(k, m)) return;
+  st.pending.push(Object.assign({k, mid:m.id, step:0}, extra||{}));
+  const t = { school:'قرار مدرسة', college:'قرار جامعة', career:'قرار مستقبل', ev_accident:'حادثة!', ev_ill:'تعب مفاجئ', ev_kidnap:'خطف!' }[k] || 'قرار';
+  toast(t+' عند '+m.name);
+  sfx('pop'); save();
+}
+function checkDecisions(){
+  if (!st.pending) st.pending = [];
+  st.pending = st.pending.filter(d=>{ const m = byId(d.mid); return m && !m.dead; });
+  const live = alive();
+  live.forEach(m=>{
+    if (m.age>=6 && m.age<=17 && !m.eduSchool) addPending('school', m);
+    else if (m.age>=18 && m.age<=24 && !m.eduCollege) addPending('college', m);
+    else if (m.age>=18 && m.eduCollege && !m.sector && !m.job) addPending('career', m);
+  });
+  const day = st.day||0;
+  if (st.nextEvDay===undefined) st.nextEvDay = day + 5;
+  if (day >= st.nextEvDay && day >= 5 && live.length >= 3 && !st.pending.some(d=>d.k.indexOf('ev_')===0)){
+    const pool = live.filter(m=>m.age>=6 && !(m.awayUntil>day));
+    if (pool.length){
+      const m = pick(pool);
+      const k = pick(['ev_accident','ev_ill','ev_kidnap']);
+      addPending(k, m);
+      st.nextEvDay = day + 3 + Math.floor(Math.random()*4);
+    }
+  }
+}
+function decisionInfo(d){
+  const m = byId(d.mid); if (!m) return null;
+  const nm = m.name;
+  const O = (name, sub, cost, fn)=>({name, sub, cost, fn});
+  const sk = (n)=>{ m.skill = clamp((m.skill||50)+n,0,100); };
+  const lv = (n)=>{ m.love = clamp((m.love||50)+n,0,100); };
+  const hp = (n)=>{ m.happy = clamp(m.happy+n,0,100); };
+  const day = st.day||0;
+  if (d.k==='school') return { m, title:'مدرسة '+nm, line:nm+' كبر وجه وقت المدرسة. تختاري إيه؟', opts:[
+    O('مدرسة حكومية','مهارة +٦ · حب +٣',200,()=>{ sk(6); lv(3); m.eduSchool='gov'; }),
+    O('مدرسة خاصة','مهارة +١٠ · سعادة +٥ · دخل أعلى بعدين',300,()=>{ sk(10); hp(5); m.eduMul=(m.eduMul||0)+0.04; m.eduSchool='priv'; }),
+    O('مدرسة لغات','مهارة +٧ · حب +٨',250,()=>{ sk(7); lv(8); m.eduSchool='lang'; }),
+    O('تعليم في البيت','مهارة +٢ · مجاني',0,()=>{ sk(2); m.eduSchool='home'; }),
+  ]};
+  if (d.k==='college') return { m, title:'جامعة '+nm, line:nm+' خلص المدرسة. إيه الخطوة الجاية؟', opts:[
+    O('جامعة حكومية','مهارة +١٠ · دخل أعلى بعدين',250,()=>{ sk(10); m.eduMul=(m.eduMul||0)+0.08; m.eduCollege='gov'; }),
+    O('جامعة خاصة','مهارة +١٤ · دخل أعلى كتير',300,()=>{ sk(14); m.eduMul=(m.eduMul||0)+0.12; m.eduCollege='priv'; }),
+    O('معهد فني','مهارة +٨ · سعادة +٤',200,()=>{ sk(8); hp(4); m.eduMul=(m.eduMul||0)+0.05; m.eduCollege='tech'; }),
+    O('شغل على طول','من غير دراسة · مجاني',0,()=>{ lv(3); m.eduCollege='work'; }),
+  ]};
+  if (d.k==='career'){
+    if (!d.step) return { m, title:'مستقبل '+nm, line:'شغل حكومي ولا خاص؟', opts:[
+      O('حكومي','دخل ثابت وراحة · سعادة +٥',0,()=>{ m.sector='gov'; hp(5); d.step=1; d.keep=1; }),
+      O('خاص','دخل أعلى ×١٫١٢ وتعب أكتر',0,()=>{ m.sector='priv'; hp(-3); d.step=1; d.keep=1; }),
+    ]};
+    return { m, title:'مجال '+nm, line:'أي مجال '+nm+' يشتغل فيه؟', opts:Object.keys(FIELDS).map(f=>
+      O(FIELDS[f].name, FIELDS[f].jobs.map(j=>JOBS[j].name).join(' · '), 0, ()=>{ m.field=f; d.openJob=1; })) };
+  }
+  if (d.k==='ev_accident') return { m, title:'حادثة!', line:nm+' اتعرض لحادثة. تعملي إيه؟', opts:[
+    O('مستشفى خاص','يتعالج بسرعة · سعادة +٤',300,()=>{ hp(4); }),
+    O('مستشفى حكومي','يرتاح يوم · دخله بيقل',120,()=>{ m.sickUntil = day+1; }),
+    O('علاج في البيت','يرتاح ٣ أيام · سعادة −١٢',0,()=>{ m.sickUntil = day+3; hp(-12); sk(-4); }),
+  ]};
+  if (d.k==='ev_ill') return { m, title:'تعب مفاجئ', line:nm+' تعبان فجأة. تعملي إيه؟', opts:[
+    O('دكتور','يخف خلاص · سعادة +٣',250,()=>{ hp(3); }),
+    O('دوا من الصيدلية','يرتاح يوم · دخله بيقل',80,()=>{ m.sickUntil = day+1; }),
+    O('راحة في البيت','يرتاح ٣ أيام · سعادة −٨',0,()=>{ m.sickUntil = day+3; hp(-8); }),
+  ]};
+  if (d.k==='ev_kidnap') return { m, title:'خطف!', line:nm+' اتخطف! ومحدش هيروح من العيلة للأبد.', opts:[
+    O('ادفع الفدية','يرجع حالاً · سعادة −٥',350,()=>{ hp(-5); }),
+    O('بلّغ الشرطة','يرجع بعد يومين من غير دخل · سعادة −١٠',100,()=>{ m.awayUntil = day+2; hp(-10); }),
+    O('فاوض بنفسك','يرجع بعد ٣ أيام · سعادة −١٥',0,()=>{ m.awayUntil = day+3; hp(-15); lv(-5); }),
+  ]};
+  return null;
+}
+function answerDecision(d, i){
+  const info = decisionInfo(d); if (!info) { st.pending = st.pending.filter(x=>x!==d); return; }
+  const o = info.opts[i]; if (!o) return;
+  if (st.coins < o.cost){ sfx('sad'); toast('محتاجة '+fmt(o.cost)+' كوينز'); return; }
+  st.coins -= o.cost;
+  o.fn();
+  const m = info.m;
+  sfx('buy'); addXp(2);
+  if (d.keep){ d.keep = 0; save(); ui.decId = d; ui.sheetAnim = 1; return; }
+  st.pending = st.pending.filter(x=>x!==d);
+  save();
+  if (d.k==='career' && d.openJob){ ui.jobFor = m; ui.sel = m; ui.jobPage = 0; openSheet('job'); return; }
+  if (st.pending.length){ ui.decId = st.pending[0]; ui.sheetAnim = 1; }
+  else closeSheet();
+}
+function openDecisions(){
+  checkDecisions();
+  if (!st.pending.length){ toast('مفيش قرارات مستنية'); return; }
+  ui.decId = st.pending[0]; openSheet('decide');
 }
 const isWidow = m => !!(m && m.spouseId && isDead(byId(m.spouseId)));
 function kidsOfAll(m){ return st.members.filter(k=>k.parentCouple && st.couples.some(c=>c.id===k.parentCouple && (c.a===m.id||c.b===m.id))); }
@@ -937,6 +1050,16 @@ function drawCard(m, i){
     rr(-w/2+6, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
     text(jn, -w/2+6+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), m.gender==='f' ? '#a04a68' : '#3f5f8a');
   }
+  if (!m.dead){
+    const dn = st.day||0;
+    const tg = pendingOf(m).length ? ['قرار','#e0506a'] : (m.awayUntil>dn ? ['مخطوف','#8a5aa8'] : (m.sickUntil>dn ? ['تعبان','#5a8aa8'] : null));
+    if (tg){
+      ctx.font = 'bold '+Math.round(ageSize*0.85)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+      const tw = ctx.measureText(tg[0]).width + 14;
+      ctx.fillStyle = tg[1]; rr(-w/2+6, -h/2+6, tw, lvH*0.8, lvH*0.4); ctx.fill();
+      text(tg[0], -w/2+6+tw/2, -h/2+6+lvH*0.4, Math.round(ageSize*0.85), '#fff');
+    }
+  }
   if (m.job && JOBS[m.job] && !m.dead){
     const jn = JOBS[m.job].name;
     ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
@@ -989,7 +1112,7 @@ function drawTree(){
 
 /* ---------- hud ---------- */
 function drawHud(){
-  hit.tabs.length = 0; hit.gift = null; hit.legacy = null;
+  hit.tabs.length = 0; hit.gift = null; hit.legacy = null; hit.dec = null;
   // top bar
   ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,12,W-36,78,34); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
@@ -1025,6 +1148,15 @@ function drawHud(){
   ctx.strokeStyle='#3f88ad'; ctx.lineWidth=2.5; ctx.strokeRect(gx-15,gy-2,30,20);
   // family legacy book button
   const lx=676, ly=352;
+  const dx2=676, dy2=442; hit.dec = {x:dx2, y:dy2, r:34};
+  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(dx2,dy2,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#f5dfa8'; rr(dx2-16,dy2-18,32,32,6); ctx.fill();
+  ctx.strokeStyle='#b08a30'; ctx.lineWidth=2.5; ctx.strokeRect(dx2-16,dy2-18,32,32);
+  ctx.fillStyle='#b08a30'; ctx.fillRect(dx2-9,dy2-9,18,3); ctx.fillRect(dx2-9,dy2-2,18,3); ctx.fillRect(dx2-9,dy2+5,12,3);
+  text('قرار', dx2, dy2+26, 13, '#7a5a1a');
+  const np = (st.pending||[]).length;
+  if (np){ ctx.fillStyle='#e0506a'; ctx.beginPath(); ctx.arc(dx2+24,dy2-24,13,0,7); ctx.fill(); text(an(np), dx2+24, dy2-23, 15, '#fff'); }
   hit.legacy = {x:lx, y:ly, r:34};
   ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(lx,ly,34,0,7); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
@@ -1201,9 +1333,9 @@ function drawPartnerSheet(){
     const fake = { gender:c.gender, variant:c.variant||'b', age:c.age, sticker:c.sticker||'none', frame:c.frame||0 };
     drawPortrait(fake, bx+bw-92, ry+58, 52, false);
     text(c.name, bx+bw-170, ry+34, 26, '#4a3b32', 'right');
-    text(an(c.age)+' سنة · '+(JOBS[c.job]?JOBS[c.job].name:''), bx+bw-170, ry+66, 19, '#8a7566', 'right', 'normal');
+    text(an(c.age)+' سنة', bx+bw-170, ry+66, 19, '#8a7566', 'right', 'normal');
     text(c.trait, bx+bw-170, ry+96, 18, '#a08a76', 'right', 'normal');
-    text('دخل ×'+dec(JOBS[c.job].mult), bx+bw-170, ry+126, 18, '#7a5a1a', 'right', 'normal');
+    text('من غير شغل · انتي اللي تختاري', bx+bw-170, ry+126, 17, '#7a5a1a', 'right', 'normal');
     ctx.fillStyle='#f5b8c9'; rr(bx+40, ry+104, 130, 44, 20); ctx.fill();
     text('اختار', bx+105, ry+126, 22, '#7a2e44');
     hit.rows.push({id:'pick'+i, x:bx+40, y:ry+104, w:130, h:44});
@@ -1244,7 +1376,8 @@ function drawJobSheet(){
     ctx.strokeStyle = cur ? '#7ab648' : 'rgba(120,90,70,.25)'; ctx.lineWidth = cur?4:2.5; ctx.stroke();
     text(j.name, bx+bw-40, ry+28, 25, '#4a3b32', 'right');
     fitText(j.desc, bx+bw-40, ry+58, 16, '#8a7566', 'right', bw-230);
-    text('دخل ×'+dec(j.mult)+' · سعادة '+(j.happy>0?'+':(j.happy<0?'−':''))+arDigits(Math.abs(j.happy)), bx+bw-40, ry+80, 15, '#7a5a1a', 'right', 'normal');
+    const fitF = m.field && FIELDS[m.field] && FIELDS[m.field].jobs.includes(k);
+    text('دخل ×'+dec(j.mult)+' · سعادة '+(j.happy>0?'+':(j.happy<0?'−':''))+arDigits(Math.abs(j.happy))+(fitF?' · مناسب لمجالك':''), bx+bw-40, ry+80, 15, fitF?'#2e6a4a':'#7a5a1a', 'right', 'normal');
     if (!cur){
       ctx.fillStyle='#cdb8ec'; rr(bx+36, ry+24, 110, 44, 20); ctx.fill();
       text(m.job?'غيّر':'اختار', bx+91, ry+46, 20, '#4a3a78');
@@ -1514,6 +1647,31 @@ function drawResetSheet(){
   text('لأ، ارجع', W/2, by+383, 24, '#2e5a40');
   hit.rows.push({id:'resetno', x:bx+56, y:by+352, w:bw-112, h:62});
 }
+function drawDecideSheet(){
+  const d = ui.decId; const info = d && decisionInfo(d);
+  if (!info){ closeSheet(); return; }
+  const n = info.opts.length;
+  const sh = 230 + n*96 + 70;
+  const {bx,bw,by} = drawSheetFrame(info.title, Math.max(130, H-sh-100), sh);
+  hit.rows.length = 0;
+  const fk = { gender:info.m.gender, variant:info.m.variant||'a', age:info.m.age, sticker:info.m.sticker||'none', frame:info.m.frame||0 };
+  drawPortrait(fk, bx+bw-70, by+130, 38, false);
+  text(info.m.name, bx+bw-124, by+112, 24, '#4a3b32', 'right');
+  fitText(info.line, bx+bw-124, by+148, 17, '#8a7566', 'right', bw-200);
+  info.opts.forEach((o,i)=>{
+    const ry = by+200 + i*96;
+    const ok = st.coins >= o.cost;
+    ctx.fillStyle = ok ? '#fdf3e3' : '#eee7da'; rr(bx+18, ry, bw-36, 86, 20); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
+    text(o.name, bx+bw-40, ry+28, 24, ok?'#4a3b32':'#9a8f84', 'right');
+    fitText(o.sub, bx+bw-40, ry+62, 16, '#8a7566', 'right', bw-240);
+    ctx.fillStyle = ok ? '#f5c85e' : '#d8d0c0'; rr(bx+34, ry+20, 120, 46, 20); ctx.fill();
+    text(o.cost ? fmt(o.cost)+' ج' : 'مجاني', bx+94, ry+43, 20, '#6a4a10');
+    hit.rows.push({id:'dec_'+i, x:bx+18, y:ry, w:bw-36, h:86});
+  });
+  const left = st.pending.length-1;
+  text(left>0 ? 'في '+an(left)+' قرار تاني مستني' : 'القرار قرارك', W/2, by+sh-34, 17, '#a08a76', 'center', 'normal');
+}
 function drawDepartedSheet(){
   const {bx,bw,by} = drawSheetFrame('الإرث العائلي', 240, 760);
   hit.rows.length = 0;
@@ -1616,6 +1774,7 @@ function handleTap(x,y){
   }
   if (hit.gift && near(x,y,hit.gift,6)){ claimDaily(); return; }
   if (hit.legacy && near(x,y,hit.legacy,6)){ openSheet('departed'); return; }
+  if (hit.dec && near(x,y,hit.dec,6)){ openDecisions(); return; }
   for (const t of hit.tabs){
     if (inRect(x,y,t.x-t.w/2,t.y-38,t.w,84)){
       ui.tab = t.id;
@@ -1651,7 +1810,11 @@ function doRow(id, x, y){
   if (id.indexOf('mgr_')===0){ setManager(ui.plotId, id==='mgr_none' ? null : +id.slice(4)); openSheet('plot'); return; }
   if (id==='plotback'){ openSheet('village'); return; }
   if (id.indexOf('vil_')===0){ const v = VILLAGE.find(x=>x.id===id.slice(4)); if (v) buyVillage(v); return; }
-  if (id==='job' && m){ ui.jobFor = m; openSheet('job'); return; }
+  if (id==='job' && m){
+    if (!m.sector && !m.job && !m.field){ addPending('career', m); ui.decId = (st.pending||[]).find(d=>d.k==='career'&&d.mid===m.id); if (ui.decId){ openSheet('decide'); return; } }
+    ui.jobFor = m; openSheet('job'); return; }
+  if (id.indexOf('dec_')===0 && ui.decId){ answerDecision(ui.decId, +id.slice(4)); return; }
+  if (id==='decskip'){ closeSheet(); return; }
   if (id==='cust' && m){ openSheet('custom'); return; }
   if (id==='marry' && m){ openPartner(m); return; }
   if (id==='baby' && m && m.coupleId){ openBaby(m.coupleId); return; }
@@ -1692,6 +1855,7 @@ function draw(){
   else if (ui.sheet==='set') drawSetSheet();
   else if (ui.sheet==='departed') drawDepartedSheet();
   else if (ui.sheet==='reset') drawResetSheet();
+  else if (ui.sheet==='decide') drawDecideSheet();
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
   else if (ui.sheet==='village'){ drawVillageSheet(false); }
@@ -1739,7 +1903,7 @@ function tick(ts){
   momT += dt;
   if (momT > 3.2){ momT = 0; pickMoment(); }
   oldT += dt;
-  if (oldT > 4){ oldT = 0; checkDeaths(); }
+  if (oldT > 4){ oldT = 0; checkDeaths(); checkDecisions(); }
   st.dayT = (st.dayT||0) + dt;
   if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); checkDeaths(); }
   storyT += dt;
@@ -1757,7 +1921,7 @@ function fitCanvas(){
   cv.style.height = Math.round(H*s)+'px';
 }
 function start(){
-  load(); setTimeout(()=>{ try{ checkDeaths(); }catch(e){} }, 1500);
+  load(); setTimeout(()=>{ try{ checkDeaths(); checkDecisions(); }catch(e){} }, 1500);
   const away = clamp((Date.now()-(st.lastTs||Date.now()))/1000, 0, 8*3600);
   if (away > 60){
     const g2 = Math.floor(totalRate()*away*0.5);
@@ -1768,7 +1932,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    candidateList, isWidow, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
+    candidateList, isWidow, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
