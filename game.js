@@ -559,68 +559,73 @@ function drawVillageHouse(x, y, sc, v, lv){
     ctx.beginPath(); ctx.arc(x-pw*0.25+i*pw*0.25, py+8.5, 4.2, 0, 7); ctx.fill();
   }
 }
-function drawVillageGround(){
-  const gx = 30, gy = 800, gw = 384, gh = 132;
-  const g = ctx.createLinearGradient(0, gy, 0, gy+gh);
-  g.addColorStop(0, '#e9f5d3'); g.addColorStop(1, '#cfe6b0');
-  ctx.fillStyle = g; rr(gx, gy, gw, gh, 26); ctx.fill();
-  ctx.strokeStyle = 'rgba(110,145,95,.4)'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.save(); ctx.beginPath(); rr(gx, gy, gw, gh, 26); ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,.45)'; rr(gx, gy, gw, 16, 8); ctx.fill();
-  ctx.fillStyle = 'rgba(180,205,150,.55)';
-  ctx.beginPath(); ctx.moveTo(gx, gy+gh-16);
-  ctx.quadraticCurveTo(gx+gw*0.35, gy+gh-30, gx+gw*0.62, gy+gh-18);
-  ctx.quadraticCurveTo(gx+gw*0.82, gy+gh-10, gx+gw, gy+gh-22);
-  ctx.lineTo(gx+gw, gy+gh); ctx.lineTo(gx, gy+gh); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  [[gx+12, gy+gh-12],[gx+gw-12, gy+gh-14]].forEach(b=>{
-    ctx.fillStyle = '#9ed19a'; ctx.beginPath(); ctx.arc(b[0], b[1], 13, 0, 7); ctx.fill();
-    ctx.fillStyle = '#b6e0b0'; ctx.beginPath(); ctx.arc(b[0]-4, b[1]-4, 8, 0, 7); ctx.fill();
-  });
-}
 function drawYard(){
-  const order = (st.vOrder || VILLAGE.map(v=>v.id)).filter(id=>villageLv(id)>0);
-  const n = order.length;
-  if (n){
-    drawVillageGround();
-    const sc = n<=4 ? 0.84 : 0.66;
-    const sp = n>1 ? Math.min(96, 330/(n-1)) : 0;
-    const x0 = 222 - (sp*(n-1))/2;
-    order.forEach((id,i)=>{
-      const v = VILLAGE.find(z=>z.id===id); if (!v) return;
-      drawVillageHouse(x0 + i*sp, 888, sc, v, villageLv(id));
-    });
-  }
   drawHouse();
-  if (st.owned.flowers){ for (let i=0;i<8;i++){ const fx=58+i*84, fy=1128+((i%2)*24);
+  if (st.owned.flowers){ for (let i=0;i<8;i++){ const fx=58+i*84, fy=1046+((i%2)*14);
     ctx.strokeStyle='#5d9b58'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(fx,fy+30); ctx.lineTo(fx,fy); ctx.stroke();
     ctx.fillStyle=FRAMES[i%FRAMES.length]; for(let p2=0;p2<5;p2++){ const an2=p2*1.256+NOW*.3;
       ctx.beginPath(); ctx.arc(fx+Math.cos(an2)*10, fy+Math.sin(an2)*10, 7,0,7); ctx.fill(); }
     ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(fx,fy,6,0,7); ctx.fill(); } }
-  if (st.owned.tree){ ctx.save(); ctx.translate(96,1000);
+  if (st.owned.tree){ ctx.save(); ctx.translate(96,978);
     ctx.strokeStyle='#7a5a3a'; ctx.lineWidth=13; ctx.beginPath(); ctx.moveTo(0,120); ctx.lineTo(0,18); ctx.stroke();
     ctx.fillStyle='#f5b8c9'; [[-36,8,38],[26,-10,42],[0,-46,46],[-14,-22,36],[22,22,30]].forEach(o=>{ ctx.beginPath(); ctx.arc(o[0],o[1],o[2],0,7); ctx.fill(); });
     ctx.fillStyle='rgba(245,184,201,.9)'; for(let i=0;i<5;i++){ const px2=-46+((NOW*20+i*37)%104), py2=-36+((NOW*13+i*51)%150);
       ctx.beginPath(); ctx.ellipse(px2,py2,6,4,.6,0,7); ctx.fill(); }
     ctx.restore(); }
-  if (st.owned.lanterns){ for (let i=0;i<6;i++){ const lx=80+i*112, ly=1046+Math.sin(i*1.7)*10;
+  if (st.owned.lanterns){ for (let i=0;i<6;i++){ const lx=80+i*112, ly=1036+Math.sin(i*1.7)*10;
     ctx.strokeStyle='rgba(120,90,70,.6)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(lx,ly-22); ctx.lineTo(lx,ly-12); ctx.stroke();
     ctx.fillStyle='rgba(245,200,94,'+(0.55+0.35*Math.abs(Math.sin(NOW*2+i)))+')'; ctx.strokeStyle='#b98a1e'; ctx.lineWidth=2;
     rr(lx-11, ly-12, 22, 26, 7); ctx.fill(); ctx.stroke(); } }
-  if (st.owned.swing){ ctx.save(); ctx.translate(620,1080);
+  if (st.owned.swing){ ctx.save(); ctx.translate(620,1044);
     ctx.strokeStyle='#8a6a48'; ctx.lineWidth=6; ctx.beginPath(); ctx.moveTo(-46,60); ctx.lineTo(0,-40); ctx.lineTo(46,60); ctx.stroke();
     ctx.strokeStyle='#b98a5e'; ctx.lineWidth=3;
     const sw = Math.sin(NOW*1.4)*10;
     ctx.beginPath(); ctx.moveTo(sw-16,-28); ctx.lineTo(sw-16,20); ctx.moveTo(sw+16,-28); ctx.lineTo(sw+16,20); ctx.stroke();
     ctx.fillStyle='#cdb8ec'; rr(sw-24,18,48,12,6); ctx.fill();
     ctx.restore(); }
-  if (st.owned.fountain){ ctx.save(); ctx.translate(360,1102);
+  if (st.owned.fountain){ ctx.save(); ctx.translate(360,1066);
     ctx.fillStyle='#bfe0ea'; ctx.strokeStyle='rgba(70,110,130,.5)'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.ellipse(0,18,64,20,0,0,7); ctx.fill(); ctx.stroke();
     ctx.fillStyle='#d8eef4'; ctx.beginPath(); ctx.ellipse(0,10,40,12,0,0,7); ctx.fill();
     for (let i=0;i<5;i++){ const t2=(NOW*1.6+i*0.5)%1; ctx.fillStyle='rgba(150,210,230,'+(1-t2)*0.8+')';
       ctx.beginPath(); ctx.arc(Math.sin(i*2.4)*14, 8 - t2*54, 3.5, 0, 7); ctx.fill(); }
     ctx.restore(); }
+}
+
+
+function drawVillageBand(){
+  const order = (st.vOrder || VILLAGE.map(v=>v.id)).filter(id=>villageLv(id)>0);
+  const n = order.length;
+  const top = 1108, bot = 1216;
+  const g = ctx.createLinearGradient(0, top, 0, bot);
+  g.addColorStop(0, '#d9eeb8'); g.addColorStop(1, '#c3e0a2');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0, top+16);
+  ctx.quadraticCurveTo(180, top-6, 360, top+8);
+  ctx.quadraticCurveTo(540, top+22, 720, top+2);
+  ctx.lineTo(720, bot); ctx.lineTo(0, bot); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(150,185,120,.45)';
+  ctx.beginPath();
+  ctx.moveTo(0, top+22);
+  ctx.quadraticCurveTo(180, top, 360, top+14);
+  ctx.quadraticCurveTo(540, top+28, 720, top+8);
+  ctx.lineTo(720, top+15);
+  ctx.quadraticCurveTo(540, top+35, 360, top+21);
+  ctx.quadraticCurveTo(180, top+7, 0, top+29);
+  ctx.closePath(); ctx.fill();
+  [[10, bot-8],[710, bot-10]].forEach(b=>{
+    ctx.fillStyle = '#9ed19a'; ctx.beginPath(); ctx.arc(b[0], b[1], 16, 0, 7); ctx.fill();
+    ctx.fillStyle = '#b6e0b0'; ctx.beginPath(); ctx.arc(b[0]-5, b[1]-5, 10, 0, 7); ctx.fill();
+  });
+  if (!n) return;
+  const sc = n<=4 ? 0.82 : 0.64;
+  const sp = n>1 ? Math.min(104, 630/(n-1)) : 0;
+  const x0 = 360 - (sp*(n-1))/2;
+  order.forEach((id,i)=>{
+    const v = VILLAGE.find(z=>z.id===id); if (!v) return;
+    drawVillageHouse(x0 + i*sp, 1152, sc, v, villageLv(id));
+  });
 }
 
 /* ---------- tree ---------- */
@@ -1194,6 +1199,7 @@ function draw(){
   drawTreePanel();
   layout();
   drawTree();
+  drawVillageBand();
   drawParts();
   drawHud();
   if (ui.sheet==='member') drawMemberSheet();
