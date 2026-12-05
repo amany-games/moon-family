@@ -454,7 +454,7 @@ function layout(){
 /* ---------- ui ---------- */
 const ui = { sheet:null, sel:null, sheetAnim:0, tab:'tree', cands:null, nameCands:null, namePool:0,
   jobFor:null, storyId:null, storyLine:0, custTab:'frame', notified:{}, candCouple:null, babyGender:'m' };
-const hit = { cards:[], tabs:[], gift:null, rows:[], close:null };
+const hit = { legacy:null, cards:[], tabs:[], gift:null, rows:[], close:null };
 
 /* ---------- actions ---------- */
 function openSheet(s){ ui.sheet = s; ui.sheetAnim = 0; sfx('tap'); }
@@ -971,7 +971,7 @@ function drawTree(){
 
 /* ---------- hud ---------- */
 function drawHud(){
-  hit.tabs.length = 0; hit.gift = null;
+  hit.tabs.length = 0; hit.gift = null; hit.legacy = null;
   // top bar
   ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,12,W-36,78,34); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
@@ -1005,6 +1005,15 @@ function drawHud(){
   ctx.fillStyle='#8ed7f5'; rr(gx-15,gy-2,30,20,5); ctx.fill();
   ctx.fillStyle='#5aa8cf'; rr(gx-19,gy-12,38,11,5); ctx.fill();
   ctx.strokeStyle='#3f88ad'; ctx.lineWidth=2.5; ctx.strokeRect(gx-15,gy-2,30,20);
+  // family legacy book button
+  const lx=676, ly=352;
+  hit.legacy = {x:lx, y:ly, r:34};
+  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(lx,ly,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#cdb8ec'; rr(lx-17,ly-17,34,28,4); ctx.fill();
+  ctx.strokeStyle='#6a56a0'; ctx.lineWidth=2.5; ctx.strokeRect(lx-17,ly-17,34,28);
+  ctx.beginPath(); ctx.moveTo(lx,ly-17); ctx.lineTo(lx,ly+11); ctx.stroke();
+  text('الإرث', lx, ly+25, 13, '#5a4a88');
   const today = new Date().toDateString();
   if (!(st.daily.date===today && st.daily.claimed)){
     ctx.fillStyle='#e04848'; ctx.beginPath(); ctx.arc(gx+22,gy-22,12,0,7); ctx.fill();
@@ -1462,14 +1471,14 @@ function drawSetSheet(){
   hit.rows.push({id:'mute', x:bx+56, y:by+510, w:bw-112, h:62});
   const nd = st.members.filter(m=>m.dead).length;
   ctx.fillStyle='#d9d3e6'; rr(bx+56, by+590, bw-112, 56, 22); ctx.fill();
-  text('اللي راحوا ('+an(nd)+')', W/2, by+618, 21, '#4a3a78');
+  text('الإرث العائلي ('+an(nd)+')', W/2, by+618, 21, '#4a3a78');
   hit.rows.push({id:'departed', x:bx+56, y:by+590, w:bw-112, h:56});
   text('اللعبة بتتحفظ لوحدها', W/2, by+690, 19, '#a08a76', 'center', 'normal');
   text('v'+GAME_VER, W/2, by+726, 17, '#c0b0a0', 'center', 'normal');
 }
 /* ---------- custom ---------- */
 function drawDepartedSheet(){
-  const {bx,bw,by} = drawSheetFrame('اللي راحوا', 240, 760);
+  const {bx,bw,by} = drawSheetFrame('الإرث العائلي', 240, 760);
   hit.rows.length = 0;
   const dead = st.members.filter(m=>m.dead).sort((a,b)=>(b.diedDay||0)-(a.diedDay||0));
   if (!dead.length) text('الحمد لله، لسه مفيش حد راح', W/2, by+200, 21, '#8a7566', 'center', 'normal');
@@ -1477,8 +1486,10 @@ function drawDepartedSheet(){
     const ry = by+92 + i*76;
     ctx.fillStyle='#efeaf4'; rr(bx+24, ry, bw-48, 66, 18); ctx.fill();
     const sp = m.spouseId ? byId(m.spouseId) : null;
-    text(m.name, bx+bw-46, ry+24, 22, '#4a3b32', 'right');
-    fitText('عاش '+an(m.age)+' سنة'+(sp ? ' · متجوز '+sp.name : ''), bx+bw-46, ry+50, 16, '#8a8090', 'right', bw-100);
+    const fk = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
+    ctx.save(); ctx.globalAlpha = .75; drawPortrait(fk, bx+bw-64, ry+33, 25, false); ctx.restore();
+    text(m.name, bx+bw-104, ry+24, 22, '#4a3b32', 'right');
+    fitText('عاش '+an(m.age)+' سنة'+(sp ? ' · متجوز '+sp.name : ''), bx+bw-104, ry+50, 16, '#8a8090', 'right', bw-160);
   });
   if (dead.length>8) text('و '+an(dead.length-8)+' كمان', W/2, by+92+8*76+14, 17, '#8a8090', 'center', 'normal');
 }
@@ -1567,6 +1578,7 @@ function handleTap(x,y){
     return;
   }
   if (hit.gift && near(x,y,hit.gift,6)){ claimDaily(); return; }
+  if (hit.legacy && near(x,y,hit.legacy,6)){ openSheet('departed'); return; }
   for (const t of hit.tabs){
     if (inRect(x,y,t.x-t.w/2,t.y-38,t.w,84)){
       ui.tab = t.id;
