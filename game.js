@@ -405,7 +405,9 @@ function buyVillage(v){
   const lv = villageLv(v.id), cost = villageCost(v);
   if (lv >= 3){ toast('المبنى وصل لأعلى مستوى'); return; }
   if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز'); return; }
-  st.coins -= cost; st.invested += cost; st.village[v.id] = lv+1;
+  st.coins -= cost; st.invested += cost;
+  if (!st.village[v.id]){ if (!st.vOrder) st.vOrder = []; st.vOrder.push(v.id); }
+  st.village[v.id] = lv+1;
   st.members.forEach(m=>{ m.happy = clamp(m.happy + (v.happy||0), 0, 100); });
   sfx('buy'); addXp(6);
   toast(lv ? v.name+' اتطوّر' : 'بنينا '+v.name+' في القرية');
@@ -527,22 +529,68 @@ function drawHouse(){
     ctx.restore();
   }
 }
-function drawYard(){
-  const owned = VILLAGE.filter(v=>villageLv(v.id)>0);
-  owned.forEach((v,i)=>{
-    const n = owned.length;
-    const x = 62 + (n>1 ? i*(452/(n-1)) : 0);
-    const y = 846 + (i%2)*14;
-    const sc = 0.72 + (i%3)*0.06;
-    ctx.save(); ctx.translate(x,y); ctx.scale(sc,sc);
-    ctx.fillStyle = v.color; rr(-34,-30,68,52,8); ctx.fill();
-    ctx.fillStyle='#cf8f6d'; ctx.beginPath(); ctx.moveTo(-42,-28); ctx.lineTo(0,-58); ctx.lineTo(42,-28); ctx.closePath(); ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.8)'; rr(-10,-16,20,20,4); ctx.fill();
-    const lv = villageLv(v.id);
-    if (lv>1){ ctx.fillStyle='#f5c85e'; rr(-32,-46,16,16,4); ctx.fill(); }
-    if (lv>2){ ctx.fillStyle='#8ed7f5'; rr(16,-46,16,16,4); ctx.fill(); }
-    ctx.restore();
+function drawVillageHouse(x, y, sc, v, lv){
+  ctx.save(); ctx.translate(x,y); ctx.scale(sc,sc);
+  const w=58, h=38;
+  ctx.fillStyle='rgba(90,70,55,.15)'; ctx.beginPath(); ctx.ellipse(0,3,w*0.60,8,0,0,7); ctx.fill();
+  ctx.fillStyle='#fffaf0'; rr(-w/2-2,-h-2,w+4,h+4,9); ctx.fill();
+  ctx.fillStyle=v.color; rr(-w/2,-h,w,h,7); ctx.fill();
+  ctx.strokeStyle='rgba(110,80,60,.5)'; ctx.lineWidth=2.4; ctx.stroke();
+  ctx.fillStyle='#fffaf0'; ctx.beginPath(); ctx.moveTo(-w/2-12,-h+1); ctx.lineTo(0,-h-28); ctx.lineTo(w/2+12,-h+1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#d9875f'; ctx.beginPath(); ctx.moveTo(-w/2-8,-h+3); ctx.lineTo(0,-h-24); ctx.lineTo(w/2+8,-h+3); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='rgba(110,80,60,.5)'; ctx.lineWidth=2.4; ctx.stroke();
+  ctx.fillStyle='#c9825f'; rr(w/2-18,-h-19,11,19,3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='rgba(90,60,40,.07)'; rr(-w/2+2,-h+2,w-4,7,4); ctx.fill();
+  ctx.fillStyle='#9c6b4a'; rr(-22,-24,16,24,5); ctx.fill();
+  ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(-9,-12,2.4,0,7); ctx.fill();
+  const glow = 0.55 + 0.35*Math.abs(Math.sin(NOW*1.6 + x*0.05));
+  ctx.fillStyle='rgba(255,228,150,'+(glow*0.32)+')'; ctx.beginPath(); ctx.arc(9,-21,14,0,7); ctx.fill();
+  ctx.fillStyle='rgba(255,234,170,'+glow+')'; rr(6,-29,15,15,4); ctx.fill();
+  ctx.strokeStyle='rgba(150,110,60,.6)'; ctx.lineWidth=1.7;
+  ctx.beginPath(); ctx.moveTo(13.5,-29); ctx.lineTo(13.5,-14); ctx.moveTo(6,-21.5); ctx.lineTo(21,-21.5); ctx.stroke();
+  ctx.fillStyle='rgba(110,80,60,.07)'; rr(-w/2+1,-7,w-2,7,4); ctx.fill();
+  ctx.restore();
+  const pw = Math.round(50*Math.max(0.7, sc));
+  const py = y + 7;
+  ctx.fillStyle='#fffaf0'; rr(x-pw/2, py, pw, 17, 8); ctx.fill();
+  ctx.strokeStyle='rgba(110,80,60,.4)'; ctx.lineWidth=1.8; ctx.stroke();
+  for (let i=0;i<3;i++){
+    ctx.fillStyle = i<lv ? '#f0b93c' : '#d5c9bb';
+    ctx.beginPath(); ctx.arc(x-pw*0.25+i*pw*0.25, py+8.5, 4.2, 0, 7); ctx.fill();
+  }
+}
+function drawVillageGround(){
+  const gx = 30, gy = 800, gw = 384, gh = 132;
+  const g = ctx.createLinearGradient(0, gy, 0, gy+gh);
+  g.addColorStop(0, '#e9f5d3'); g.addColorStop(1, '#cfe6b0');
+  ctx.fillStyle = g; rr(gx, gy, gw, gh, 26); ctx.fill();
+  ctx.strokeStyle = 'rgba(110,145,95,.4)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.save(); ctx.beginPath(); rr(gx, gy, gw, gh, 26); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; rr(gx, gy, gw, 16, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(180,205,150,.55)';
+  ctx.beginPath(); ctx.moveTo(gx, gy+gh-16);
+  ctx.quadraticCurveTo(gx+gw*0.35, gy+gh-30, gx+gw*0.62, gy+gh-18);
+  ctx.quadraticCurveTo(gx+gw*0.82, gy+gh-10, gx+gw, gy+gh-22);
+  ctx.lineTo(gx+gw, gy+gh); ctx.lineTo(gx, gy+gh); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  [[gx+12, gy+gh-12],[gx+gw-12, gy+gh-14]].forEach(b=>{
+    ctx.fillStyle = '#9ed19a'; ctx.beginPath(); ctx.arc(b[0], b[1], 13, 0, 7); ctx.fill();
+    ctx.fillStyle = '#b6e0b0'; ctx.beginPath(); ctx.arc(b[0]-4, b[1]-4, 8, 0, 7); ctx.fill();
   });
+}
+function drawYard(){
+  const order = (st.vOrder || VILLAGE.map(v=>v.id)).filter(id=>villageLv(id)>0);
+  const n = order.length;
+  if (n){
+    drawVillageGround();
+    const sc = n<=4 ? 0.84 : 0.66;
+    const sp = n>1 ? Math.min(96, 330/(n-1)) : 0;
+    const x0 = 222 - (sp*(n-1))/2;
+    order.forEach((id,i)=>{
+      const v = VILLAGE.find(z=>z.id===id); if (!v) return;
+      drawVillageHouse(x0 + i*sp, 888, sc, v, villageLv(id));
+    });
+  }
   drawHouse();
   if (st.owned.flowers){ for (let i=0;i<8;i++){ const fx=58+i*84, fy=1128+((i%2)*24);
     ctx.strokeStyle='#5d9b58'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(fx,fy+30); ctx.lineTo(fx,fy); ctx.stroke();
@@ -802,18 +850,18 @@ function drawMemberSheet(){
   text(stg.label+' • '+an(m.age)+' سنة • '+jobName, W/2, by+330, 20, '#6a5546', 'center', 'normal');
   // two stats
   const statRow = (label, val, color, ry, id) => {
-    text(label, bx+bw-58, ry, 19, '#8a7566', 'right', 'normal');
-    ctx.fillStyle='rgba(200,180,170,.35)'; rr(bx+92, ry-9, bw-212, 18, 9); ctx.fill();
-    ctx.fillStyle=color; rr(bx+92, ry-9, (bw-212)*clamp(val/100,0,1), 18, 9); ctx.fill();
-    text(an(Math.round(val)), bx+74, ry, 20, '#4a3b32');
-    ctx.fillStyle='#a9dfc0'; ctx.beginPath(); ctx.arc(bx+44, ry, 17, 0, 7); ctx.fill();
-    text('+', bx+44, ry-1, 23, '#2e5a40');
-    hit.rows.push({id, x:bx+27, y:ry-17, w:34, h:34});
+    text(label, bx+bw-26, ry, 19, '#8a7566', 'right', 'normal');
+    text(an(Math.round(val)), bx+bw-104, ry, 20, '#4a3b32', 'right');
+    ctx.fillStyle='rgba(200,180,170,.35)'; rr(bx+128, ry-9, bw-266, 18, 9); ctx.fill();
+    ctx.fillStyle=color; rr(bx+128, ry-9, (bw-266)*clamp(val/100,0,1), 18, 9); ctx.fill();
+    ctx.fillStyle='#a9dfc0'; rr(bx+32, ry-17, 86, 34, 16); ctx.fill();
+    text('تطوير +', bx+75, ry-1, 17, '#2e5a40');
+    hit.rows.push({id, x:bx+32, y:ry-17, w:86, h:34});
   };
-  statRow('مهارة', m.skill||50, '#8ed7f5', by+366, 'tr_skill');
-  statRow('حب', m.love||50, '#ef7d9b', by+402, 'tr_love');
-  text(describe(m), W/2, by+436, 18, '#8a7566', 'center', 'normal');
-  text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+468, 21, '#7a5a1a');
+  statRow('مهارة', m.skill||50, '#8ed7f5', by+364, 'tr_skill');
+  statRow('حب', m.love||50, '#ef7d9b', by+406, 'tr_love');
+  text(describe(m), W/2, by+440, 18, '#8a7566', 'center', 'normal');
+  text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+470, 21, '#7a5a1a');
   const isAdultish = ['adult','mid','old'].indexOf(stg.id)>=0;
   const single = !m.spouseId;
   const c = lvCost(m);
