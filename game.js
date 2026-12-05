@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.9.0';
+const GAME_VER = '1.10.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -172,6 +172,12 @@ function normalize(){
   if(!st.couples) st.couples = [];
   if(!st.members || !st.members.length) seedFounders();
   fixNames();
+  st.members.forEach(m=>{
+    if (m.dead) return;
+    if (!m.lifespan || m.lifespan < m.age){
+      m.lifespan = m.age >= 88 ? m.age : Math.max(rollLifespan(m.age), m.age+2);
+    }
+  });
 }
 function fixNames(){
   const seen = {};
@@ -186,11 +192,48 @@ function fixNames(){
     seen[n] = 1; m.name = n;
   });
 }
+function rollLifespan(age){
+  const r = 62 + Math.round((Math.random()+Math.random()+Math.random())/3*26);
+  return Math.max(r, (age||0)+4);
+}
+const isDead = m => !!(m && m.dead);
+const alive = () => st.members.filter(m=>!m.dead);
+function die(m){
+  if (!m || m.dead) return;
+  m.dead = true; m.diedDay = st.day||0; m.grief = false;
+  st.lastDeathDay = st.day||0;
+  Object.keys(st.staff||{}).forEach(id=>{ if (st.staff[id].mgr===m.id) st.staff[id].mgr = null; });
+  const p = pos[m.id] || {x:360,y:400};
+  sparkle(p.x, p.y, 14); sfx('sad');
+  toast('الله يرحم '+m.name+' ('+an(m.age)+' سنة)');
+  const sp = m.spouseId ? byId(m.spouseId) : null;
+  if (sp && !sp.dead){
+    sp.grief = true; sp.lifespan = sp.age + 1 + Math.round(Math.random());
+    setTimeout(()=>toast(sp.name+' حزين على '+m.name), 1800);
+  }
+  save();
+}
+function checkDeaths(){
+  const live = alive();
+  const day = st.day||0;
+  const cands = live.filter(m=>m.age>=m.lifespan).sort((a,b)=>b.age-a.age);
+  for (const m of cands){
+    const old = m.age >= 95;
+    if (!old){
+      if (live.length < 4) continue;
+      if (day - (st.lastDeathDay===undefined?-9:st.lastDeathDay) < 3) continue;
+      const kids = m.coupleId ? childrenOf(m.coupleId).filter(k=>!k.dead) : [];
+      if (kids.some(k=>k.age<10)) continue;
+    } else if (day - (st.lastDeathDay===undefined?-9:st.lastDeathDay) < 1) continue;
+    die(m); return;
+  }
+}
 function addMember(o){
   const m = Object.assign({ id:st.nextId++, gender:'m', variant:'a', name:'', age:0, lv:1, job:null, happy:70,
     skill: 40 + Math.round(rnd(0,18)), love: 52 + Math.round(rnd(0,16)),
     frame:0, sticker:'none', spouseId:null, coupleId:null, parentCouple:null, gen:0, bornT:NOW, ageT:0 }, o);
   if (m.frame === undefined || m.frame === null) m.frame = m.gender==='f'?0:1;
+  if (!m.lifespan) m.lifespan = rollLifespan(m.age);
   st.members.push(m); return m;
 }
 function seedFounders(){
@@ -220,6 +263,7 @@ const portraitKey = m => {
 
 /* ---------- economy ---------- */
 function rateOf(m){
+  if (m.dead) return 0;
   const stg = stageOf(m.age);
   let r = stg.base;
   if (m.job && JOBS[m.job]) {
@@ -229,7 +273,7 @@ function rateOf(m){
   r *= (1 + 0.5*(m.lv-1));
   r *= (0.80 + clamp(m.skill||50,0,100)/100*0.50);
   r *= (0.85 + clamp(m.happy,0,100)/100*0.30);
-  return r * 1.6;
+  return r * 1.6 * (m.grief ? 0.5 : 1);
 }
 const totalRate = () => st.members.reduce((s,m)=>s+rateOf(m),0) + villageRate();
 const lvCost = m => Math.round(40 * Math.pow(1.65, m.lv-1));
@@ -285,8 +329,8 @@ function pickMoment(){
   moments = moments.filter(x=>NOW <= x.until && pos[x.id]);
   const shownIds = moments.map(x=>x.id);
   const shownGens = moments.map(x=>{ const m = byId(x.id); return m ? m.gen : -1; });
-  let cands = st.members.filter(m=>pos[m.id] && !shownIds.includes(m.id) && !shownGens.includes(m.gen));
-  if (!cands.length) cands = st.members.filter(m=>pos[m.id] && !shownIds.includes(m.id));
+  let cands = st.members.filter(m=>!m.dead && pos[m.id] && !shownIds.includes(m.id) && !shownGens.includes(m.gen));
+  if (!cands.length) cands = st.members.filter(m=>!m.dead && pos[m.id] && !shownIds.includes(m.id));
   if (!cands.length) return;
   const m = pick(cands);
   moments.push({ id:m.id, until: NOW + 6.6, text: momentOf(m), born: NOW });
@@ -391,7 +435,7 @@ function layout(){
   view.minX = minX;
   const bw = Math.max(1, maxX-lbMinX), bh = Math.max(1, maxY-minY);
   minX = lbMinX;
-  const fitS = Math.min(1, (AREA.w-6)/bw, (AREA.h-6)/bh);
+  const fitS = Math.min(1, (AREA.w-34)/bw, (AREA.h-20)/bh);
   view.s = clamp(fitS*cam.k, 0.2, 4);
   const cw2 = bw*view.s, ch2 = bh*view.s;
   let ox = AREA.x + (AREA.w-cw2)/2 - minX*view.s;
@@ -502,6 +546,7 @@ function nextBabyGender(coupleId){
 }
 function openBaby(coupleId){
   const c = st.couples.find(x=>x.id===coupleId); if (!c) return;
+  if (isDead(byId(c.a)) || isDead(byId(c.b))){ toast('مفيش بيبي من غير الاتنين'); return; }
   const cost = babyCost(coupleId);
   if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز للبيبي'); return; }
   ui.candCouple = coupleId;
@@ -541,7 +586,7 @@ function staffBonus(id){
 function managerFits(id, m){ const v = VILLAGE.find(z=>z.id===id); return !!(v && m && v.jobs.includes(m.job)); }
 function jobsText(v){ return v.jobs.map(k=>JOBS[k].name).join(' أو '); }
 function eligibleManagers(id){
-  return st.members.filter(m=>m.job && stageOf(m.age).id !== 'baby' && stageOf(m.age).id !== 'child' && stageOf(m.age).id !== 'teen');
+  return st.members.filter(m=>!m.dead && m.job && stageOf(m.age).id !== 'baby' && stageOf(m.age).id !== 'child' && stageOf(m.age).id !== 'teen');
 }
 function villageRate(){
   return VILLAGE.reduce((s,v)=>{
@@ -870,7 +915,7 @@ function drawCard(m, i){
     rr(-w/2+6, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
     text(jn, -w/2+6+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), m.gender==='f' ? '#a04a68' : '#3f5f8a');
   }
-  if (m.job && JOBS[m.job]){
+  if (m.job && JOBS[m.job] && !m.dead){
     const jn = JOBS[m.job].name;
     ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
     const jw = Math.min(w*0.62, ctx.measureText(jn).width + 16);
@@ -878,7 +923,21 @@ function drawCard(m, i){
     ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(-w/2+6, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
     text(jn, -w/2+6+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), '#5a4a3a');
   }
-  happyHearts(w/2 - 26, h/2 - lvH*0.55, m.happy, Math.max(4.5, w*0.036));
+  if (!m.dead) happyHearts(w/2 - 26, h/2 - lvH*0.55, m.happy, Math.max(4.5, w*0.036));
+  if (m.dead){
+    ctx.fillStyle='rgba(120,120,130,.58)'; rr(-w/2,-h/2,w,h,Math.max(12, w*0.16)); ctx.fill();
+    const dn = 'رحمه الله';
+    ctx.font = 'bold '+Math.round(ageSize*0.95)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+    const dw = Math.min(w-14, ctx.measureText(dn).width + 20);
+    ctx.fillStyle='rgba(70,70,85,.9)'; rr(-dw/2, h/2-lvH*0.86-6, dw, lvH*0.8, lvH*0.4); ctx.fill();
+    text(dn, 0, h/2-lvH*0.86-6+lvH*0.4, Math.round(ageSize*0.95), '#f0f0f5');
+  } else if (m.grief){
+    const dn = 'حزين';
+    ctx.font = 'bold '+Math.round(ageSize*0.95)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+    const dw = Math.min(w-14, ctx.measureText(dn).width + 20);
+    ctx.fillStyle='rgba(120,135,170,.92)'; rr(w/2-dw-6, h/2-lvH*0.86-6, dw, lvH*0.8, lvH*0.4); ctx.fill();
+    text(dn, w/2-dw/2-6, h/2-lvH*0.86-6+lvH*0.4, Math.round(ageSize*0.95), '#fff');
+  }
   ctx.restore();
   hit.cards.push({ id:m.id, x:p.x, y, w, h });
 }
@@ -1035,6 +1094,15 @@ function drawMemberSheet(){
   text(m.name, W/2, by+296, 31, '#4a3b32');
   const jobName = m.job && JOBS[m.job] ? JOBS[m.job].name : (stg.id==='baby'||stg.id==='child'||stg.id==='teen' ? (m.gender==='f'?'بنت':'ولد') : 'من غير شغل');
   text(stg.label+' • '+an(m.age)+' سنة • '+jobName, W/2, by+330, 20, '#6a5546', 'center', 'normal');
+  if (m.dead){
+    ctx.fillStyle='rgba(120,120,130,.5)'; rr(W/2-96, by+80, 192, 192, 24); ctx.fill();
+    text('رحمه الله', W/2, by+380, 30, '#5a5a6a');
+    text('عاش '+an(m.age)+' سنة وفضل في ذاكرة العيلة', W/2, by+430, 20, '#8a8090', 'center', 'normal');
+    const spd = m.spouseId ? byId(m.spouseId) : null;
+    if (spd) text('كان متجوز '+spd.name, W/2, by+470, 19, '#8a8090', 'center', 'normal');
+    return;
+  }
+  if (m.grief) text('حزين وتعبان من بعد فراق شريكه', W/2, by+360, 17, '#6a78a8', 'center', 'normal');
   // two stats
   const statRow = (label, val, color, ry, id, gain) => {
     text(label, bx+bw-26, ry, 19, '#8a7566', 'right', 'normal');
@@ -1496,6 +1564,7 @@ function handleTap(x,y){
   }
 }
 function doRow(id, x, y){
+  if (ui.sel && ui.sel.dead && ['lv','job','marry','baby','tr_skill','tr_love','cust'].includes(id)) return;
   const m = ui.sel;
   if (id==='lv' && m){ levelUp(m); return; }
   if (id==='tr_skill' && m){ train(m, 'skill'); return; }
@@ -1572,12 +1641,14 @@ function tick(ts){
     if (p) coinFly(p.x + rnd(-24,24), p.y - 40);
     sfx('coin');
   }
-  st.members.forEach(m=>{
+  st.members.slice().forEach(m=>{
+    if (m.dead) return;
     m.ageT = (m.ageT||0) + dt;
     if (m.ageT > AGE_SEC){
       m.ageT = 0;
       const before = stageOf(m.age).id;
       m.age++;
+      if (m.grief && m.age>=m.lifespan){ die(m); return; }
       const after = stageOf(m.age).id;
       if (before !== after){
         const p = pos[m.id] || {x:360,y:400};
@@ -1593,7 +1664,7 @@ function tick(ts){
   momT += dt;
   if (momT > 3.2){ momT = 0; pickMoment(); }
   st.dayT = (st.dayT||0) + dt;
-  if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); }
+  if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); checkDeaths(); }
   storyT += dt;
   if (storyT > 3){ storyT = 0;
     const s = storyReady();
@@ -1624,7 +1695,7 @@ function start(){
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
-    staffOf, fixNames, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, get moment(){ return moments; },
+    staffOf, fixNames, repair: ()=>{ st.members.forEach(m=>{ if(m.dead) return; if(!m.lifespan||m.lifespan<m.age) m.lifespan = m.age>=88 ? m.age : Math.max(rollLifespan(m.age), m.age+2); }); }, die, checkDeaths, alive, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, get moment(){ return moments; },
   };
   fitCanvas();
   window.addEventListener('resize', fitCanvas);
