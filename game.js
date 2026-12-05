@@ -48,7 +48,7 @@ function loadAssets(done){
 }
 
 /* ---------- game data ---------- */
-const KINDS = { man:{base:2,label:'راجل'}, woman:{base:2,label:'ست'}, boy:{base:1,label:'ولد'}, girl:{base:1,label:'بنت'} };
+const KINDS = { man:{base:2,label:'ذكر'}, woman:{base:2,label:'أنثى'}, boy:{base:1,label:'ولد'}, girl:{base:1,label:'بنت'} };
 const BOY_NAMES = ['سليم','يوسف','حمزة','زين','آدم'];
 const GIRL_NAMES = ['لينا','ملك','حبيبة','نور','سارة'];
 const FRAMES = ['#f5b8c9','#a9c8ef','#a9dfc0','#f5dfa8','#cdb8ec','#f5efa8'];
@@ -96,7 +96,7 @@ function confetti(){ for(let i=0;i<46;i++) parts.push({t:'conf',x:360+rnd(-140,1
 function sparkle(x,y){ for(let i=0;i<10;i++) parts.push({t:'star',x:x+rnd(-50,50),y:y+rnd(-60,40),age:0,dur:rnd(.5,.9)}); }
 const toasts = [];
 function toast(msg){ toasts.push({msg, age:0}); }
-function newMemberPop(){ parts.push({t:'ring',x:360,y:600,age:0,dur:.8}); }
+function newMemberPop(x,y){ sparkle(x,y); }
 
 /* ---------- layout of the tree ---------- */
 function memberPos(i){
@@ -137,7 +137,7 @@ function buyItem(it){
     const pool = it.kind==='boy'?BOY_NAMES:GIRL_NAMES;
     const name = pool.find(n=>!taken.includes(n)) || pool[0];
     st.members.push({ id:st.nextId++, kind:it.kind, name, age:0, lv:1, frame: it.kind==='boy'?1:0, sticker:'none', ageT:0, bornT:NOW });
-    confetti(); newMemberPop(); sfx('buy'); toast('مبروك! '+name+' جه العيلة');
+    confetti(); sfx('buy'); toast('مبروك! '+name+' جه العيلة');
   } else if (it.giveGems){ st.gems += it.giveGems; sparkle(360,500); sfx('gift'); toast('+٣ ألماس'); }
   else { st.owned[it.id]=1; sparkle(360,950); sfx('buy'); toast('اتضاف: '+it.t); }
   save();
@@ -242,10 +242,16 @@ function drawCard(m, i){
   ctx.fillStyle='rgba(255,255,255,.55)'; rr(-CARD_W/2+8,-CARD_H/2+8,CARD_W-16,CARD_H-16,20); ctx.fill();
   const blink = (m._blinkUntil||0) > NOW;
   drawPortrait(m, 0, -34, 52, blink);
-  text(m.name, 0, 38, 30, '#4a3b32');
-  text(an(m.age)+' سنة', 0, 72, 22, '#8a7566', 'center', 'normal');
-  ctx.fillStyle='#f5c85e'; rr(-CARD_W/2+8,-CARD_H/2+8,44,36,12); ctx.fill();
-  text(an(m.lv), -CARD_W/2+30, -CARD_H/2+27, 22, '#7a5a1a');
+  ctx.font = 'bold 30px "Segoe UI", Tahoma, Arial, sans-serif';
+  const nW = Math.min(CARD_W-24, ctx.measureText(m.name).width + 22);
+  ctx.fillStyle='rgba(255,255,255,.78)'; rr(-nW/2, 21, nW, 36, 16); ctx.fill();
+  text(m.name, 0, 39, 30, '#4a3b32');
+  text(an(m.age)+' سنة', 0, 74, 22, '#8a7566', 'center', 'normal');
+  const lvTxt = an(m.lv);
+  ctx.font = 'bold 22px "Segoe UI", Tahoma, Arial, sans-serif';
+  const lvW = Math.max(40, ctx.measureText(lvTxt).width + 24);
+  ctx.fillStyle='#f5c85e'; rr(CARD_W/2-8-lvW,-CARD_H/2+8,lvW,36,12); ctx.fill();
+  text(lvTxt, CARD_W/2-8-lvW/2, -CARD_H/2+27, 22, '#7a5a1a');
   for (let s=0;s<Math.min(m.lv,5);s++){ const sx2 = -CARD_W/2+22+s*22; ctx.fillStyle='#f5c85e';
     ctx.beginPath(); ctx.arc(sx2, CARD_H/2-18, 8, 0, 7); ctx.fill(); ctx.strokeStyle='#c9962e'; ctx.lineWidth=1.5; ctx.stroke(); }
   ctx.restore();
@@ -329,10 +335,12 @@ function drawParts(){
     else if (p.t==='ring'){ ctx.globalAlpha=1-t; ctx.strokeStyle='#f5c85e'; ctx.lineWidth=6*(1-t);
       ctx.beginPath(); ctx.arc(p.x,p.y,40+t*160,0,7); ctx.stroke(); ctx.globalAlpha=1; }
   }
-  for (let i=toasts.length-1;i>=0;i--){ const t2=toasts[i]; t2.age+=1/60; if (t2.age>2.4){ toasts.splice(i,1); continue; }
-    const a = t2.age<.2?t2.age/.2 : t2.age>2 ? (2.4-t2.age)/.4 : 1;
-    ctx.globalAlpha=a; ctx.fillStyle='rgba(74,59,50,.92)'; rr(140,214,440,52,26); ctx.fill();
-    text(t2.msg, 360, 240, 24, '#fff8ee'); ctx.globalAlpha=1; }
+  let slot = 0;
+  for (let i=toasts.length-1;i>=0;i--){ const t2=toasts[i]; t2.age+=1/60; if (t2.age>1.9){ toasts.splice(i,1); continue; }
+    const a = t2.age<.2?t2.age/.2 : t2.age>1.5 ? (1.9-t2.age)/.4 : 1;
+    if (slot < 2){ const ty = 214 + slot*62; slot++;
+      ctx.globalAlpha=a; ctx.fillStyle='rgba(74,59,50,.92)'; rr(140,ty,440,52,26); ctx.fill();
+      text(t2.msg, 360, ty+26, 24, '#fff8ee'); ctx.globalAlpha=1; } }
 }
 function drawSheet(title){
   ui.sheetAnim = clamp(ui.sheetAnim + 1/8, 0, 1);
@@ -428,6 +436,7 @@ function draw(){
 }
 
 /* ---------- tick ---------- */
+function clearFx(){ parts.length = 0; toasts.length = 0; }
 let last = 0, coinT = 0, saveT = 0;
 function tick(ts){
   requestAnimationFrame(tick);
@@ -455,7 +464,7 @@ function start(){
   const away = clamp((Date.now()-(st.lastTs||Date.now()))/1000, 0, 8*3600);
   if (away > 60){ const g2 = Math.floor(totalRate()*away*.5); if (g2>0){ st.coins+=g2; st.earned+=g2; setTimeout(()=>toast('العيلة جمعت '+fmt(g2)+' وانتي بعيد'), 600); } }
   SND.on = st.snd.on; SND.mus = st.snd.mus; SND.sfx = st.snd.sfx;
-  window.__fam = { get st(){return st;}, SHOP, buyItem, levelUp, claimGift, openSheet, memberPos, totalRate, save,
+  window.__fam = { get st(){return st;}, SHOP, buyItem, levelUp, claimGift, openSheet, memberPos, totalRate, save, toast, clearFx,
     set coins(v){st.coins=v;}, ui };
   requestAnimationFrame(tick);
   setInterval(save, 15000);
