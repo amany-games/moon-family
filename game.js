@@ -92,11 +92,11 @@ const HOUSE = [
   { lv:5, name:'قصر العيلة', price:30000 },
 ];
 const DECOR = [
-  { id:'flowers',  name:'جنينة ورد', price:250 },
-  { id:'tree',     name:'شجرة كرز',  price:600 },
-  { id:'lanterns', name:'فوانيس',    price:900 },
-  { id:'swing',    name:'مرجيحة',    price:1200 },
-  { id:'fountain', name:'نافورة',    price:1500 },
+  { id:'flowers',  name:'جنينة ورد', price:250,  desc:'ورد بيفرح العيلة' },
+  { id:'tree',     name:'شجرة كرز',  price:600,  desc:'شجرة بتظلل الحوش' },
+  { id:'lanterns', name:'فوانيس',    price:900,  desc:'بتنوّر الحوش بالليل' },
+  { id:'swing',    name:'مرجيحة',    price:1200, desc:'للعيال يلعبوا فيها' },
+  { id:'fountain', name:'نافورة',    price:1500, desc:'بتزيّن الحوش بصوت الماية' },
 ];
 const CHAR_SHOP = [
   { id:'chef',   name:'عم فتحي',   desc:'طباخ مشهور ينضم للعيلة', price:5, cur:'gems',   job:'cook', gender:'m' },
@@ -181,7 +181,7 @@ function rateOf(m){
   r *= (1 + 0.5*(m.lv-1));
   r *= (0.80 + clamp(m.skill||50,0,100)/100*0.50);
   r *= (0.85 + clamp(m.happy,0,100)/100*0.30);
-  return r;
+  return r * 1.6;
 }
 const totalRate = () => st.members.reduce((s,m)=>s+rateOf(m),0);
 const lvCost = m => Math.round(40 * Math.pow(1.65, m.lv-1));
@@ -596,8 +596,31 @@ function drawCard(m, i){
   ctx.restore();
   hit.cards.push({ id:m.id, x:p.x, y, w, h });
 }
+const GEN_LABEL = ['الجيل الأول','الجيل الثاني','الجيل الثالث','الجيل الرابع','الجيل الخامس'];
+function drawGenLabels(){
+  const rows = {};
+  st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return;
+    const c = cardOf(m.gen);
+    rows[m.gen] = Math.max(rows[m.gen]||0, p.y + c.h/2);
+  });
+  const keys = Object.keys(rows).map(Number).sort((a,b)=>a-b);
+  keys.forEach((g,i)=>{
+    const y = rows[g] + 20;
+    if (i < keys.length-1){
+      const nx = st.members.find(m=>m.gen===keys[i+1]);
+      const np = nx ? pos[nx.id] : null;
+      if (np && y > np.y - cardOf(keys[i+1]).h/2 - 14) return;
+    } else if (y > 1160) return;
+    const lb = GEN_LABEL[Math.min(g, GEN_LABEL.length-1)];
+    ctx.font = 'bold 14px "Segoe UI", Tahoma, Arial, sans-serif';
+    const lw = ctx.measureText(lb).width + 22;
+    ctx.fillStyle = 'rgba(255,252,244,.72)'; rr(34, y-13, lw, 26, 13); ctx.fill();
+    text(lb, 34 + lw/2, y, 14, '#8a7360');
+  });
+}
 function drawTree(){
   hit.cards.length = 0;
+  drawGenLabels();
   drawConnectors();
   st.members.forEach((m,i)=>drawCard(m,i));
 }
@@ -770,7 +793,7 @@ function drawMemberSheet(){
 /* ---------- partner sheet ---------- */
 function drawPartnerSheet(){
   const m = ui.sel; if (!m) return;
-  const {bx,bw,by} = drawSheetFrame('شريك لـ '+m.name, 330, 706);
+  const {bx,bw,by} = drawSheetFrame('شريك '+m.name, 330, 706);
   hit.rows.length = 0;
   text('اختاري اللي يناسب العيلة', W/2, by+96, 20, '#8a7566', 'center', 'normal');
   (ui.cands||[]).forEach((c,i)=>{
@@ -856,7 +879,7 @@ function drawShopSheet(){
     const owned = !!st.owned[d.id];
     ctx.fillStyle = owned ? '#e8e0d2' : '#fdf3e3'; rr(bx+18, ry, bw-36, 74, 18); ctx.fill();
     text(d.name, bx+bw-40, ry+26, 22, '#4a3b32', 'right');
-    text(owned?'في الحوش':'بيزيّن البيت', bx+bw-40, ry+52, 17, '#8a7566', 'right', 'normal');
+    text(owned?'في الحوش':(d.desc||'بيزيّن البيت'), bx+bw-40, ry+52, 17, '#8a7566', 'right', 'normal');
     ctx.fillStyle = owned ? '#c8bfae' : (st.coins>=d.price?'#f5c85e':'#ddd5c5');
     rr(bx+40, ry+18, 140, 40, 18); ctx.fill();
     if (owned) text('عندك', bx+110, ry+38, 19, '#7a5a1a');
