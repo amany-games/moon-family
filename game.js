@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.10.4';
+const GAME_VER = '1.10.5';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -163,7 +163,8 @@ function defaultState(){
     story:{done:[]}, lastTs:Date.now(),
   };
 }
-function save(){ try { st.lastTs = Date.now(); localStorage.setItem('moonfam_v2', JSON.stringify(st)); } catch(e){} }
+let resetting = false;
+function save(){ if (resetting) return; try { st.lastTs = Date.now(); localStorage.setItem('moonfam_v2', JSON.stringify(st)); } catch(e){} }
 function load(){ try { const s = localStorage.getItem('moonfam_v2'); if (s) { const d = JSON.parse(s); if (d && d.v===2) { st = d; normalize(); return; } } } catch(e){} st = defaultState(); seedFounders(); }
 function normalize(){
   if(!st.snd) st.snd = {on:true,mus:.5,sfx:.7};
@@ -210,7 +211,7 @@ function die(m){
   toast('الله يرحم '+m.name+' ('+an(m.age)+' سنة)');
   const sp = m.spouseId ? byId(m.spouseId) : null;
   if (sp && !sp.dead){
-    sp.grief = true; sp.lifespan = sp.age + 1 + Math.round(Math.random());
+    sp.grief = true; sp.preLife = sp.lifespan; sp.lifespan = sp.age + 1 + Math.round(Math.random());
     setTimeout(()=>toast(sp.name+' حزين على '+m.name), 1800);
   }
   save();
@@ -500,8 +501,10 @@ function openPartner(m){ ui.sel = m; ui.cands = candidateList(m); openSheet('par
 function marry(m, cand){
   const sp = addMember({ gender:cand.gender, variant:cand.variant||'b', name:(st.members.some(x=>x.name===cand.name) ? uniqueName(cand.gender==='f'?WOMAN_NAMES:MAN_NAMES, null, Math.floor(Math.random()*500), st.members.map(x=>x.name), null) : cand.name), age:cand.age, job:cand.job, sticker:cand.sticker||'none',
     gen:m.gen, happy:75, frame: cand.frame!==undefined ? cand.frame : (cand.gender==='f'?0:1) });
+  const widowed = isWidow(m);
+  if (widowed){ m.grief = false; if (m.preLife) m.lifespan = Math.max(m.preLife, m.age+4); m.preLife = null; }
   m.spouseId = sp.id; sp.spouseId = m.id;
-  let c = st.couples.find(c=>c.id===m.coupleId);
+  let c = widowed ? null : st.couples.find(c=>c.id===m.coupleId);
   if (c && (c.a===m.id || c.b===m.id)){
     sp.coupleId = c.id;
   } else {
@@ -551,6 +554,13 @@ function babyBlock(coupleId){
   const w = [byId(c.a), byId(c.b)].find(x=>x && x.gender==='f');
   if (w && !w.dead && w.age >= 50) return w.name+' عدّت ٥٠ سنة، مينفعش تخلف تاني';
   return null;
+}
+const isWidow = m => !!(m && m.spouseId && isDead(byId(m.spouseId)));
+function kidsOfAll(m){ return st.members.filter(k=>k.parentCouple && st.couples.some(c=>c.id===k.parentCouple && (c.a===m.id||c.b===m.id))); }
+function freshRun(){
+  resetting = true;
+  try { localStorage.removeItem('moonfam_v2'); } catch(e){}
+  setTimeout(()=>{ location.reload(); }, 150);
 }
 function openBaby(coupleId){
   const c = st.couples.find(x=>x.id===coupleId); if (!c) return;
@@ -1114,7 +1124,7 @@ function drawMemberSheet(){
   drawPortrait(m, W/2, by+176, 82, (m._blinkUntil||0)>NOW);
   text(m.name, W/2, by+296, 31, '#4a3b32');
   const jobName = m.job && JOBS[m.job] ? JOBS[m.job].name : (stg.id==='baby'||stg.id==='child'||stg.id==='teen' ? (m.gender==='f'?'بنت':'ولد') : 'من غير شغل');
-  text(stg.label+' • '+an(m.age)+' سنة • '+jobName, W/2, by+330, 20, '#6a5546', 'center', 'normal');
+  text(stg.label+' · '+an(m.age)+' سنة · '+jobName, W/2, by+330, 20, '#6a5546', 'center', 'normal');
   if (m.dead){
     ctx.fillStyle='rgba(120,120,130,.5)'; rr(W/2-96, by+80, 192, 192, 24); ctx.fill();
     text('رحمه الله', W/2, by+380, 30, '#5a5a6a');
@@ -1140,13 +1150,14 @@ function drawMemberSheet(){
   statRow('مهارة', m.skill||50, '#8ed7f5', by+356, 'tr_skill', 7);
   statRow('حب', m.love||50, '#ef7d9b', by+406, 'tr_love', 3);
   const sp = m.spouseId ? byId(m.spouseId) : null;
-  const kids = m.coupleId ? childrenOf(m.coupleId).length : 0;
-  const relTxt = sp ? ('مع '+sp.name + (kids? ' · '+an(kids)+' عيال' : ' · لسه من غير عيال')) : 'لوحده دلوقتي';
+  const kids = kidsOfAll(m).length;
+  const widow = isWidow(m);
+  const relTxt = widow ? ((m.gender==='f'?'أرملة ':'أرمل ')+'· الله يرحم '+sp.name+(kids? ' · '+an(kids)+' عيال' : '')) : sp ? ('مع '+sp.name + (kids? ' · '+an(kids)+' عيال' : ' · لسه من غير عيال')) : 'لوحده دلوقتي';
   text(relTxt, W/2, by+452, 18, '#b95d78', 'center', 'normal');
   text(describe(m), W/2, by+482, 18, '#8a7566', 'center', 'normal');
   text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+512, 21, '#7a5a1a');
   const isAdultish = ['adult','mid','old'].indexOf(stg.id)>=0;
-  const single = !m.spouseId;
+  const single = !m.spouseId || isWidow(m);
   const c = lvCost(m);
   ctx.fillStyle = st.coins>=c ? '#a9dfc0' : '#ddd5c5'; rr(bx+56, by+532, bw-112, 56, 24); ctx.fill();
   text('ترقية المستوى ('+fmt(c)+')', W/2, by+560, 24, '#2e5a40');
@@ -1190,7 +1201,7 @@ function drawPartnerSheet(){
     const fake = { gender:c.gender, variant:c.variant||'b', age:c.age, sticker:c.sticker||'none', frame:c.frame||0 };
     drawPortrait(fake, bx+bw-92, ry+58, 52, false);
     text(c.name, bx+bw-170, ry+34, 26, '#4a3b32', 'right');
-    text(an(c.age)+' سنة • '+(JOBS[c.job]?JOBS[c.job].name:''), bx+bw-170, ry+66, 19, '#8a7566', 'right', 'normal');
+    text(an(c.age)+' سنة · '+(JOBS[c.job]?JOBS[c.job].name:''), bx+bw-170, ry+66, 19, '#8a7566', 'right', 'normal');
     text(c.trait, bx+bw-170, ry+96, 18, '#a08a76', 'right', 'normal');
     text('دخل ×'+dec(JOBS[c.job].mult), bx+bw-170, ry+126, 18, '#7a5a1a', 'right', 'normal');
     ctx.fillStyle='#f5b8c9'; rr(bx+40, ry+104, 130, 44, 20); ctx.fill();
@@ -1453,7 +1464,7 @@ function drawStorySheet(){
 }
 /* ---------- settings ---------- */
 function drawSetSheet(){
-  const {bx,bw,by} = drawSheetFrame('الإعدادات', 330, 764);
+  const {bx,bw,by} = drawSheetFrame('الإعدادات', 300, 820);
   hit.rows.length = 0;
   text('عيلة القمر', W/2, by+96, 30, '#4a3b32');
   const stats = [
@@ -1469,13 +1480,13 @@ function drawSetSheet(){
     text(s2[1], bx+60, ry, 21, '#4a3b32', 'left');
   });
   text('الموسيقى', bx+bw-60, by+382, 21, '#6a5546', 'right');
-  ctx.fillStyle='#e8dfcd'; rr(bx+120, by+370, bw-240, 24, 12); ctx.fill();
-  ctx.fillStyle='#8ed7f5'; rr(bx+120, by+370, (bw-240)*st.snd.mus, 24, 12); ctx.fill();
-  hit.rows.push({id:'mus', x:bx+120, y:by+358, w:bw-240, h:48});
+  ctx.fillStyle='#e8dfcd'; rr(bx+60, by+370, bw-240, 24, 12); ctx.fill();
+  ctx.fillStyle='#8ed7f5'; rr(bx+60, by+370, (bw-240)*st.snd.mus, 24, 12); ctx.fill();
+  hit.rows.push({id:'mus', x:bx+60, y:by+358, w:bw-240, h:48});
   text('المؤثرات', bx+bw-60, by+452, 21, '#6a5546', 'right');
-  ctx.fillStyle='#e8dfcd'; rr(bx+120, by+440, bw-240, 24, 12); ctx.fill();
-  ctx.fillStyle='#f5b8c9'; rr(bx+120, by+440, (bw-240)*st.snd.sfx, 24, 12); ctx.fill();
-  hit.rows.push({id:'sfx', x:bx+120, y:by+428, w:bw-240, h:48});
+  ctx.fillStyle='#e8dfcd'; rr(bx+60, by+440, bw-240, 24, 12); ctx.fill();
+  ctx.fillStyle='#f5b8c9'; rr(bx+60, by+440, (bw-240)*st.snd.sfx, 24, 12); ctx.fill();
+  hit.rows.push({id:'sfx', x:bx+60, y:by+428, w:bw-240, h:48});
   ctx.fillStyle = st.snd.on?'#a9dfc0':'#ddd5c5'; rr(bx+56, by+510, bw-112, 62, 24); ctx.fill();
   text(st.snd.on?'الصوت شغال':'الصوت مقفول', W/2, by+541, 24, '#2e5a40');
   hit.rows.push({id:'mute', x:bx+56, y:by+510, w:bw-112, h:62});
@@ -1483,10 +1494,26 @@ function drawSetSheet(){
   ctx.fillStyle='#d9d3e6'; rr(bx+56, by+590, bw-112, 56, 22); ctx.fill();
   text('الإرث العائلي ('+an(nd)+')', W/2, by+618, 21, '#4a3a78');
   hit.rows.push({id:'departed', x:bx+56, y:by+590, w:bw-112, h:56});
-  text('اللعبة بتتحفظ لوحدها', W/2, by+690, 19, '#a08a76', 'center', 'normal');
-  text('v'+GAME_VER, W/2, by+726, 17, '#c0b0a0', 'center', 'normal');
+  ctx.fillStyle='#f6d3d3'; rr(bx+56, by+660, bw-112, 56, 22); ctx.fill();
+  text('ابدأ عيلة جديدة من الصفر', W/2, by+688, 21, '#9a3a3a');
+  hit.rows.push({id:'resetask', x:bx+56, y:by+660, w:bw-112, h:56});
+  text('اللعبة بتتحفظ لوحدها', W/2, by+748, 19, '#a08a76', 'center', 'normal');
+  text('v'+GAME_VER, W/2, by+782, 17, '#c0b0a0', 'center', 'normal');
 }
 /* ---------- custom ---------- */
+function drawResetSheet(){
+  const {bx,bw,by} = drawSheetFrame('نبدأ من الصفر؟', 400, 520);
+  hit.rows.length = 0;
+  text('ده هيمسح كل حاجة:', W/2, by+120, 24, '#4a3b32');
+  text('العيلة والقرية والكوينز والتيجان والألماس', W/2, by+168, 20, '#8a7566', 'center', 'normal');
+  text('ومينفعش ترجعهم تاني أبداً', W/2, by+214, 22, '#b04a4a');
+  ctx.fillStyle='#e9a3a3'; rr(bx+56, by+270, bw-112, 62, 24); ctx.fill();
+  text('امسح وابدأ من جديد', W/2, by+301, 24, '#7a2020');
+  hit.rows.push({id:'resetgo', x:bx+56, y:by+270, w:bw-112, h:62});
+  ctx.fillStyle='#a9dfc0'; rr(bx+56, by+352, bw-112, 62, 24); ctx.fill();
+  text('لأ، ارجع', W/2, by+383, 24, '#2e5a40');
+  hit.rows.push({id:'resetno', x:bx+56, y:by+352, w:bw-112, h:62});
+}
 function drawDepartedSheet(){
   const {bx,bw,by} = drawSheetFrame('الإرث العائلي', 240, 760);
   hit.rows.length = 0;
@@ -1616,6 +1643,9 @@ function doRow(id, x, y){
   if (id==='jobprev'){ ui.jobPage=(ui.jobPage||0)-1; sfx('tap'); return; }
   if (id==='jobnext'){ ui.jobPage=(ui.jobPage||0)+1; sfx('tap'); return; }
   if (id==='departed'){ openSheet('departed'); return; }
+  if (id==='resetask'){ openSheet('reset'); return; }
+  if (id==='resetno'){ openSheet('set'); return; }
+  if (id==='resetgo'){ freshRun(); return; }
   if (id==='hirew'){ hireWorker(ui.plotId); return; }
   if (id==='setmgr'){ openSheet('staffpick'); return; }
   if (id.indexOf('mgr_')===0){ setManager(ui.plotId, id==='mgr_none' ? null : +id.slice(4)); openSheet('plot'); return; }
@@ -1661,6 +1691,7 @@ function draw(){
   else if (ui.sheet==='shop') drawShopSheet();
   else if (ui.sheet==='set') drawSetSheet();
   else if (ui.sheet==='departed') drawDepartedSheet();
+  else if (ui.sheet==='reset') drawResetSheet();
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
   else if (ui.sheet==='village'){ drawVillageSheet(false); }
@@ -1737,7 +1768,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
+    candidateList, isWidow, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
