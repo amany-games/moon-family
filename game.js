@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.10.3';
+const GAME_VER = '1.10.4';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -546,9 +546,16 @@ function nextBabyGender(coupleId){
   if (boys >= girls+1) return r < 0.72 ? 'f' : 'm';
   return r < 0.5 ? 'm' : 'f';
 }
+function babyBlock(coupleId){
+  const c = st.couples.find(x=>x.id===coupleId); if (!c) return null;
+  const w = [byId(c.a), byId(c.b)].find(x=>x && x.gender==='f');
+  if (w && !w.dead && w.age >= 50) return w.name+' عدّت ٥٠ سنة، مينفعش تخلف تاني';
+  return null;
+}
 function openBaby(coupleId){
   const c = st.couples.find(x=>x.id===coupleId); if (!c) return;
   if (isDead(byId(c.a)) || isDead(byId(c.b))){ toast('مفيش بيبي من غير الاتنين'); return; }
+  const blk = babyBlock(coupleId); if (blk){ toast(blk); return; }
   const cost = babyCost(coupleId);
   if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز للبيبي'); return; }
   ui.candCouple = coupleId;
@@ -560,6 +567,7 @@ function openBaby(coupleId){
 function confirmBaby(name){
   const c = st.couples.find(x=>x.id===ui.candCouple); if (!c) return;
   const cost = babyCost(c.id);
+  if (babyBlock(c.id)) return;
   if (st.coins < cost){ sfx('sad'); return; }
   if (st.members.some(x=>x.name===name)){
     name = uniqueName(ui.babyGender==='m'?BOY_NAMES:GIRL_NAMES, null, st.members.length, st.members.map(x=>x.name), null);
@@ -1154,6 +1162,8 @@ function drawMemberSheet(){
     ctx.fillStyle='#f5b8c9'; rr(bx+56, by+666, bw-112, 56, 24); ctx.fill();
     text('دور على شريك ♥', W/2, by+696, 24, '#7a2e44');
     hit.rows.push({id:'marry', x:bx+56, y:by+666, w:bw-112, h:56});
+  } else if (isAdultish && m.coupleId && babyBlock(m.coupleId)){
+    text(babyBlock(m.coupleId), W/2, by+694, 20, '#8a7566', 'center', 'normal');
   } else if (isAdultish && m.coupleId){
     const cost = babyCost(m.coupleId);
     const ok = st.coins>=cost;
