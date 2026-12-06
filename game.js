@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.11.1';
+const GAME_VER = '1.12.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -403,58 +403,90 @@ let pos = {};
 let rowScale = {};
 function layout(){
   pos = {}; rowScale = {};
-  const gens = [];
-  st.members.forEach(m=>{ if (goneFromTree(m)) return; (gens[m.gen]=gens[m.gen]||[]).push(m); });
-  const present = gens.map((l,i)=>l&&l.length?i:-1).filter(i=>i>=0);
-  const availW = W - 46 - GEN_MARGIN;
-  let cursor = TREE_TOP;
-  present.forEach(g=>{
-    const list = gens[g];
-    const used = {}; const units = [];
-    list.forEach(m=>{
-      if (used[m.id]) return;
-      const sp = m.spouseId ? list.find(x=>x.id===m.spouseId) : null;
-      if (sp && !used[sp.id]) { used[m.id]=1; used[sp.id]=1; units.push({ids:[m.id, sp.id]}); }
-      else { used[m.id]=1; units.push({ids:[m.id]}); }
-    });
-    const card = CARD[Math.min(g, CARD.length-1)];
-    const perRow = Math.max(2, Math.floor(availW/(card.w*MINSC()*1.12)));
-    rowScale[g] = clamp(availW/(Math.min(units.length, perRow)*card.w*1.12), MINSC(), 1);
-    const cw = card.w*rowScale[g], ch = card.h*rowScale[g];
-    const slot = Math.min(SLOT[Math.min(g, SLOT.length-1)], cw*1.12);
-    for (let s2=0; s2<units.length; s2+=perRow){
-      const chunk = units.slice(s2, s2+perRow);
-      const ids = [].concat.apply([], chunk.map(u=>u.ids));
-      let anchor = 360;
-      const anchors = chunk.map(u=>{
-        const m = byId(u.ids[0]);
-        const cp = m && m.parentCouple ? st.couples.find(c=>c.id===m.parentCouple) : null;
-        if (cp){ const pa = pos[cp.a], pb = pos[cp.b]; if (pa&&pb) return (pa.x+pb.x)/2; if (pa) return pa.x; if (pb) return pb.x; }
-        return null;
-      }).filter(v=>v!==null);
-      if (anchors.length) anchor = anchors.reduce((t,v)=>t+v,0)/anchors.length;
-      const wTot = ids.length*slot;
-      let x0 = anchor - wTot/2 + slot/2;
-      x0 = clamp(x0, GEN_MARGIN + slot/2, W - 46 - wTot + slot/2);
-      const y = cursor + ch/2;
-      ids.forEach((id,i)=>{ pos[id] = { x: x0 + i*slot, y }; });
-      cursor = y + ch/2 + rowGap();
+  const present = st.members.filter(m=>!goneFromTree(m));
+  const live = {}; present.forEach(m=>{ live[m.id] = m; });
+  const units = [], byCouple = {};
+  present.forEach(m=>{
+    const cid = m.coupleId;
+    if (cid && st.couples.some(c=>c.id===cid)){
+      let u = byCouple[cid];
+      if (!u){ u = { coupleId:cid, ids:[], gen:m.gen, children:[] }; byCouple[cid]=u; units.push(u); }
+      u.ids.push(m.id); u.gen = Math.min(u.gen, m.gen);
+    } else {
+      units.push({ coupleId:null, ids:[m.id], gen:m.gen, children:[] });
     }
   });
-  // fit the whole family into the tree area, then apply the user's pinch/pan
+  units.forEach(u=>u.ids.sort((x,y)=>x-y));
+  const roots = [];
+  units.forEach(u=>{
+    const blood = u.ids.map(id=>live[id]).find(x=>x && x.parentCouple);
+    const p = blood ? units.find(x=>x.coupleId===blood.parentCouple) : null;
+    if (p && p!==u) p.children.push(u); else roots.push(u);
+  });
+  const ord = u=>u.ids[0];
+  roots.sort((a2,b2)=>ord(a2)-ord(b2));
+  units.forEach(u=>u.children.sort((a2,b2)=>ord(a2)-ord(b2)));
+  const dens = density();
+  const GAPX = dens>=2 ? 14 : 18;
+  const VGAP = dens>=2 ? 24 : 30;
+  const LIM = W - 46 - GEN_MARGIN;
+  const cardH = g => cardOf(g).h;
+  const unitW = u => { const c = cardOf(u.gen); return u.ids.length>1 ? c.w*2 + 14 : c.w; };
+  function measure(u){
+    u.cw = unitW(u);
+    if (!u.children.length){ u.w = u.cw; u.rows = null; return u.w; }
+    u.children.forEach(c=>{ measure(c); });
+    u.rows = [u.children];
+    u.w = Math.max(u.cw, u.children.reduce((s2,c,i)=>s2+c.w+(i?GAPX:0),0));
+    return u.w;
+  }
+  function place(u, left, top){
+    const ch = cardH(u.gen);
+    u.rt = top; u.y = top + ch/2;
+    if (!u.children.length){ u.cx = left + u.w/2; u.h = ch; return u.h; }
+    let y = top + ch + VGAP;
+    u.rows.forEach(row=>{
+      const rw = row.reduce((s2,c,i)=>s2+c.w+(i?GAPX:0),0);
+      let x = left + (u.w - rw)/2;
+      let rh = 0;
+      row.forEach(c=>{ const hh = place(c, x, y); rh = Math.max(rh, hh); x += c.w + GAPX; });
+      y += rh + VGAP;
+    });
+    u.h = y - VGAP - top;
+    let mn = 1e9, mx = -1e9;
+    u.children.forEach(c=>{ mn = Math.min(mn, c.cx); mx = Math.max(mx, c.cx); });
+    u.cx = (mn + mx)/2;
+    return u.h;
+  }
+  let curX = 0;
+  roots.forEach(r=>{ measure(r); place(r, curX, TREE_TOP); curX += r.w + GAPX*2; });
+  units.forEach(u=>{
+    const c = cardOf(u.gen);
+    if (u.ids.length>1){
+      const dx = (c.w + 14)/2;
+      pos[u.ids[0]] = { x:u.cx-dx, y:u.y, rt:u.rt };
+      pos[u.ids[1]] = { x:u.cx+dx, y:u.y, rt:u.rt };
+      u.ids.slice(2).forEach(id=>{ pos[id] = { x:u.cx, y:u.y, rt:u.rt }; });
+    } else pos[u.ids[0]] = { x:u.cx, y:u.y, rt:u.rt };
+    rowScale[u.gen] = 1;
+  });
   let minX=1e9, maxX=-1e9, minY=1e9, maxY=-1e9;
   st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return;
-    const c = CARD[Math.min(m.gen, CARD.length-1)], rs = rowScale[m.gen]||1;
-    minX = Math.min(minX, p.x-c.w*rs/2); maxX = Math.max(maxX, p.x+c.w*rs/2);
-    minY = Math.min(minY, p.y-c.h*rs/2); maxY = Math.max(maxY, p.y+c.h*rs/2);
+    const c = cardOf(m.gen);
+    minX = Math.min(minX, p.x-c.w/2); maxX = Math.max(maxX, p.x+c.w/2);
+    minY = Math.min(minY, p.y-c.h/2); maxY = Math.max(maxY, p.y+c.h/2);
   });
   if (minX > maxX){ minX = 0; maxX = W; minY = 0; maxY = H; }
-  const lbMinX = minX - GEN_MARGIN;      // leave room on the left for the generation labels
+  const lbMinX = minX - GEN_MARGIN;
   view.minX = minX;
   const bw = Math.max(1, maxX-lbMinX), bh = Math.max(1, maxY-minY);
   minX = lbMinX;
-  const fitS = Math.min(1, (AREA.w-34)/bw, (AREA.h-20)/bh);
-  view.s = clamp(fitS*cam.k, 0.2, 4);
+  const fitS = Math.min(1.15, (AREA.w-34)/bw, (AREA.h-20)/bh);
+  const MINV = density()>=1 ? 1.18 : 1.0;
+  const fitH = (AREA.h-24)/bh;
+  view.s = clamp(Math.min(Math.max(fitS, Math.min(MINV, 1.18)), fitH)*cam.k, 0.2, 4);
+  view.overX = (bw*view.s > AREA.w + 2);
+  view.overY = (bh*view.s > AREA.h + 2);
   const cw2 = bw*view.s, ch2 = bh*view.s;
   let ox = AREA.x + (AREA.w-cw2)/2 - minX*view.s;
   let oy = AREA.y + (AREA.h-ch2)/2 - minY*view.s;
@@ -823,8 +855,10 @@ function advanceStory(){
 
 /* ---------- draw helpers ---------- */
 function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function text(s,x,y,size,color,align,weight){ ctx.direction='rtl'; ctx.fillStyle=color||'#4a3b32'; ctx.font=(weight||'bold')+' '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign=align||'center'; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
+const TSZ = s2 => Math.round(s2 >= 18 ? s2*1.12 : s2*1.04);
+function text(s,x,y,size,color,align,weight){ size = TSZ(size); ctx.direction='rtl'; ctx.fillStyle=color||'#4a3b32'; ctx.font=(weight||'bold')+' '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign=align||'center'; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
 function fitText(s,x,y,size,color,align,maxW){
+  size = TSZ(size);
   let sz = size;
   ctx.font = 'bold '+sz+'px "Segoe UI", Tahoma, Arial, sans-serif';
   while (sz > 13 && ctx.measureText(s).width > maxW){ sz--; ctx.font = 'bold '+sz+'px "Segoe UI", Tahoma, Arial, sans-serif'; }
@@ -1001,22 +1035,33 @@ function drawTreePanel(){
   rr(14, 236, W-28, 830, 30); ctx.fill();
 }
 function drawConnectors(){
-  ctx.strokeStyle='rgba(120,90,70,.5)'; ctx.lineWidth=4; ctx.lineCap='round';
+  ctx.lineWidth=5; ctx.lineCap='round';
   st.couples.forEach(c=>{
-    let a = pos[c.a], b = pos[c.b]; if (!a && !b) return; if (!a) a = b; if (!b) b = a;
-    const card = cardOf(c.gen); const rs = rowScale[c.gen] || 1;
-    if (a !== b){ ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-    const kids = childrenOf(c.id);
+    const a2 = pos[c.a], b2 = pos[c.b];
+    if (!a2 && !b2) return;
+    const pa = a2 || b2, pb = b2 || a2;
+    const card = cardOf(c.gen);
+    const parentM = byId(c.a) || byId(c.b);
+    ctx.strokeStyle = parentM ? frameColor(parentM) : 'rgba(120,90,70,.5)';
+    ctx.globalAlpha = .95;
+    if (a2 && b2){ ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke(); }
+    const kids = childrenOf(c.id).filter(k=>pos[k.id]);
     if (!kids.length) return;
-    const midX = (a.x+b.x)/2;
-    const busY = a.y + card.h*rs/2 + 11;
-    ctx.beginPath(); ctx.moveTo(midX, a.y + card.h*rs/2); ctx.lineTo(midX, busY); ctx.stroke();
-    const xs = kids.map(k=>pos[k.id]).filter(Boolean).map(p=>p.x);
-    if (!xs.length) return;
-    ctx.beginPath(); ctx.moveTo(Math.min.apply(null, xs.concat([midX])), busY); ctx.lineTo(Math.max.apply(null, xs.concat([midX])), busY); ctx.stroke();
-    kids.forEach(k=>{ const p = pos[k.id]; if (!p) return;
-      const kc = cardOf(k.gen); const krs = rowScale[k.gen] || 1;
-      ctx.beginPath(); ctx.moveTo(p.x, busY); ctx.lineTo(p.x, p.y - kc.h*krs/2 - 4); ctx.stroke(); });
+    const px = (pa.x + pb.x)/2;
+    const pBot = pa.y + card.h/2;
+    const by = pBot + 10;
+    ctx.beginPath(); ctx.moveTo(px, pBot); ctx.lineTo(px, by); ctx.stroke();
+    kids.forEach(k=>{
+      const p = pos[k.id], kc = cardOf(k.gen);
+      const rt = (p.rt !== undefined ? p.rt : p.y - kc.h/2);
+      const ly = Math.max(by, rt - 13);
+      ctx.beginPath();
+      ctx.moveTo(px, by); ctx.lineTo(px, ly);
+      ctx.moveTo(px, ly); ctx.lineTo(p.x, ly);
+      ctx.moveTo(p.x, ly); ctx.lineTo(p.x, p.y - kc.h/2 - 2);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
   });
 }
 let densV = 0, densN = -1;
@@ -1030,10 +1075,10 @@ function drawCompactBody(m, w, h){
   ctx.fillStyle = fc; rr(-w/2,-h/2,w,h,Math.max(10,w*0.18)); ctx.fill();
   ctx.strokeStyle='rgba(90,60,50,.42)'; ctx.lineWidth=2.6; ctx.stroke();
   drawPortrait(m, 0, -h*0.09, w*0.29, (m._blinkUntil||0) > NOW);
-  const plateH = Math.round(h*0.37);
+  const plateH = Math.round(h*0.40);
   const plateY = h/2 - plateH - 3;
   ctx.fillStyle='rgba(255,255,255,.93)'; rr(-w/2+4, plateY, w-8, plateH, plateH*0.3); ctx.fill();
-  const nS = clamp(Math.round(w*0.20), 13, 22), aS = clamp(Math.round(w*0.14), 10, 15);
+  const nS = clamp(Math.round(w*0.275), 15, 27), aS = clamp(Math.round(w*0.175), 12, 18);
   text(m.name, 0, plateY + plateH*0.33, nS, '#4a3b32');
   text(an(m.age)+' سنة', 0, plateY + plateH*0.72, aS, '#8a7566', 'center', 'normal');
   const lR = clamp(Math.round(w*0.115), 9, 14);
@@ -1072,8 +1117,8 @@ function drawCard(m, i){
   ctx.strokeStyle='rgba(90,60,50,.42)'; ctx.lineWidth=3.5; ctx.stroke();
   if (dens===0){ ctx.fillStyle='rgba(255,255,255,.6)'; rr(-w/2+6,-h/2+6,w-12,h-12,Math.max(9,w*0.13)); ctx.fill(); }
   const blink = (m._blinkUntil||0) > NOW;
-  const nameSize = clamp(Math.round(w*0.16), 14, 24);
-  const ageSize = clamp(Math.round(w*0.125), 11, 18);
+  const nameSize = clamp(Math.round(w*0.185), 15, 26);
+  const ageSize = clamp(Math.round(w*0.145), 12, 19);
   const lvH = w*0.21;
   drawPortrait(m, 0, -h*0.26, w*0.27, blink);
   const plateH = nameSize + ageSize + 10;
@@ -1139,6 +1184,7 @@ function drawCard(m, i){
 }
 const GEN_LABEL = ['الجيل الأول','الجيل الثاني','الجيل الثالث','الجيل الرابع','الجيل الخامس'];
 function drawGenLabels(){
+  if (density()>=1) return;
   const rows = {};
   st.members.forEach(m=>{ const p = pos[m.id]; if (!p) return; rows[m.gen] = Math.min(rows[m.gen]===undefined?1e9:rows[m.gen], p.y); });
   Object.keys(rows).map(Number).sort((a,b)=>a-b).forEach(g=>{
@@ -1289,7 +1335,7 @@ function wrapText(s2, x, y, size, color, maxW, lh){
 function drawPopupFrame(title, h, ribbon){
   ui.sheetAnim = clamp(ui.sheetAnim + 1/8, 0, 1);
   const e = 1-Math.pow(1-ui.sheetAnim,3);
-  ctx.fillStyle='rgba(40,30,26,'+(0.58*e)+')'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(34,26,22,'+(0.78*e)+')'; ctx.fillRect(0,0,W,H);
   const pw = 620, px = W/2, py = 636 - h/2 + (1-e)*30;
   ctx.fillStyle='rgba(90,60,40,.16)'; rr(px-pw/2+4, py+14, pw, h, 38); ctx.fill();
   ctx.fillStyle='#fff8ee'; rr(px-pw/2, py, pw, h, 38); ctx.fill();
@@ -1731,22 +1777,21 @@ function drawDecideSheet(){
   const d = ui.decId; const info = d && decisionInfo(d);
   if (!info){ closeSheet(); return; }
   const n = info.opts.length;
-  const h = 262 + n*102 + 78;
+  const h = 376 + n*104 + 78;
   const g = drawPopupFrame(info.title, h, '#f7c9d8');
   hit.rows.length = 0;
   const px = g.px, py = g.py, pw = g.pw;
   const m = info.m;
   const fk = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
-  drawPortrait(fk, px+pw/2-76, py+96, 46, (m._blinkUntil||0)>NOW);
-  text(m.name, px+pw/2-142, py+80, 28, '#4a3b32', 'right');
-  text(an(m.age)+' سنة', px+pw/2-142, py+114, 18, '#8a7566', 'right', 'normal');
-  const inc = incomeLine(m);
-  ctx.fillStyle='#f1e7d4'; rr(px-pw/2+26, py+70, 226, 48, 20); ctx.fill();
-  fitText(inc, px-pw/2+139, py+94, 17, '#7a5a1a', 'center', 206);
-  ctx.fillStyle='#f6efe2'; rr(px-pw/2+26, py+152, pw-52, 88, 22); ctx.fill();
-  wrapText(info.line, px, py+196, 20, '#6a5546', pw-110, 30);
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(px, py+120, 62, 0, 7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  drawPortrait(fk, px, py+120, 56, (m._blinkUntil||0)>NOW);
+  text(m.name, px, py+202, 32, '#4a3b32');
+  text(an(m.age)+' سنة · '+incomeLine(m), px, py+236, 18, '#8a7566', 'center', 'normal');
+  ctx.fillStyle='#f6efe2'; rr(px-pw/2+26, py+260, pw-52, 92, 22); ctx.fill();
+  wrapText(info.line, px, py+306, 21, '#6a5546', pw-110, 31);
   info.opts.forEach((o,i)=>{
-    const ry = py+256 + i*102;
+    const ry = py+372 + i*104;
     const ok = st.coins >= o.cost;
     const bwi = pw-52;
     ctx.fillStyle = ok ? (o.cost ? '#fdf3e3' : '#e8f5e6') : '#eee7da';
@@ -1767,17 +1812,19 @@ function drawDecideSheet(){
 function drawResultSheet(){
   const r = ui.result; if (!r){ closeSheet(); return; }
   const m = byId(r.mid) || ui.sel;
-  const h = 412;
+  const h = 470;
   const g = drawPopupFrame(r.title, h, '#bfe8d8');
   hit.rows.length = 0;
   const px = g.px, py = g.py, pw = g.pw;
   if (m){ const fk = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
-    drawPortrait(fk, px, py+104, 50, false);
-    text(m.name, px, py+168, 22, '#4a3b32');
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(px, py+120, 62, 0, 7); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+    drawPortrait(fk, px, py+120, 56, false);
+    text(m.name, px, py+202, 28, '#4a3b32');
   }
-  ctx.fillStyle='#f6efe2'; rr(px-pw/2+26, py+192, pw-52, 84, 22); ctx.fill();
-  wrapText(r.line, px, py+234, 21, '#5a4a3a', pw-110, 30);
-  if (r.sub) text(r.sub, px, py+290, 19, '#7a5a1a');
+  ctx.fillStyle='#f6efe2'; rr(px-pw/2+26, py+232, pw-52, 90, 22); ctx.fill();
+  wrapText(r.line, px, py+277, 22, '#5a4a3a', pw-110, 31);
+  if (r.sub) text(r.sub, px, py+352, 19, '#7a5a1a');
   ctx.fillStyle='#f5a24a'; rr(px-190, py+h-88, 380, 66, 26); ctx.fill();
   text('تمام', px, py+h-55, 27, '#fff8ee');
   hit.rows.push({id:'res_ok', x:px-190, y:py+h-88, w:380, h:66});
@@ -1955,6 +2002,11 @@ function draw(){
   ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
   drawTree();
   ctx.restore();
+  if (view.overX){
+    ctx.fillStyle='rgba(255,252,244,.94)'; rr(W/2-160, 1000, 320, 40, 20); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=2; ctx.stroke();
+    text('اسحب بصباعك تشوف باقي العيلة', W/2, 1021, 17, '#8a7360', 'center', 'normal');
+  }
   drawVillageBand();
   drawParts();
   drawHud();
@@ -2044,7 +2096,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
+    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
