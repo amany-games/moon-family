@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.12.0';
+const GAME_VER = '1.13.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -278,6 +278,7 @@ function rateOf(m){
     if (m.field && FIELDS[m.field] && FIELDS[m.field].jobs.includes(m.job)) r *= 1.1;
   }
   if (m.eduMul) r *= (1 + m.eduMul);
+  if (m.raise) r *= (1 + m.raise);
   const dnow = st.day||0;
   if (m.awayUntil > dnow) return 0;
   if (m.sickUntil > dnow) r *= 0.5;
@@ -491,12 +492,24 @@ function layout(){
   let ox = AREA.x + (AREA.w-cw2)/2 - minX*view.s;
   let oy = AREA.y + (AREA.h-ch2)/2 - minY*view.s;
   let L = ox + cam.dx;
-  L = (cw2 <= AREA.w) ? AREA.x + (AREA.w-cw2)/2 - minX*view.s : clamp(L, AREA.x+AREA.w-cw2, AREA.x);
+  L = (cw2 <= AREA.w) ? AREA.x + (AREA.w-cw2)/2 - minX*view.s
+    : clamp(L, AREA.x+AREA.w-maxX*view.s-8, AREA.x-minX*view.s+8);
   let T = oy + cam.dy;
-  T = (ch2 <= AREA.h) ? AREA.y + (AREA.h-ch2)/2 - minY*view.s : clamp(T, AREA.y+AREA.h-ch2, AREA.y);
+  T = (ch2 <= AREA.h) ? AREA.y + (AREA.h-ch2)/2 - minY*view.s
+    : clamp(T, AREA.y+AREA.h-maxY*view.s-10, AREA.y-minY*view.s+8);
   cam.dx = L - ox; cam.dy = T - oy;
   view.ox = ox + cam.dx; view.oy = oy + cam.dy;
   return pos;
+}
+
+function zoomAt(f, mx, my){
+  const s0 = view.s || 1, ox0 = view.ox || 0, oy0 = view.oy || 0;
+  const wx = (mx - ox0)/s0, wy = (my - oy0)/s0;
+  cam.k = clamp(cam.k*f, 0.7, 4);
+  layout();
+  cam.dx += mx - (view.ox + wx*view.s);
+  cam.dy += my - (view.oy + wy*view.s);
+  layout();
 }
 
 /* ---------- ui ---------- */
@@ -617,9 +630,26 @@ function addPending(k, m, extra){
   if (!st.pending) st.pending = [];
   if (hasPending(k, m)) return;
   st.pending.push(Object.assign({k, mid:m.id, step:0}, extra||{}));
-  const t = { school:'قرار مدرسة', college:'قرار جامعة', career:'قرار مستقبل', ev_accident:'حادثة!', ev_ill:'تعب مفاجئ', ev_kidnap:'خطف!' }[k] || 'قرار';
+  const t = { school:'قرار مدرسة', college:'قرار جامعة', career:'قرار مستقبل', ev_accident:'حادثة!', ev_ill:'تعب مفاجئ', ev_kidnap:'خطف!',
+    ev_pocket:'مصروف زيادة', ev_walk:'خروجة', ev_tutor:'دروس خصوصية', ev_fight:'خلاف', ev_help:'شغل البيت' }[k] || 'قرار';
   toast(t+' عند '+m.name);
   sfx('pop'); save();
+  queueDecision(st.pending[st.pending.length-1]);
+}
+function queueDecision(d){
+  if (!d) return;
+  if (ui.sheet && ui.sheet!=='decide' && ui.sheet!=='result'){ ui.decQueued = true; return; }
+  if (ui.sheet) return;
+  ui.decId = d; ui.sheetAnim = 0; openSheet('decide');
+}
+function raiseDay(){
+  let any = false;
+  st.members.forEach(m=>{
+    if (m.dead || !m.job) return;
+    const cur = m.raise||0;
+    if (cur < 0.6){ m.raise = Math.min(0.6, cur + 0.03); any = true; }
+  });
+  if (any) toast('مرتبات العيلة زادت لوحدها');
 }
 function checkDecisions(){
   if (!st.pending) st.pending = [];
@@ -631,14 +661,31 @@ function checkDecisions(){
     else if (m.age>=18 && m.eduCollege && !m.sector && !m.job) addPending('career', m);
   });
   const day = st.day||0;
-  if (st.nextEvDay===undefined) st.nextEvDay = day + 5;
-  if (day >= st.nextEvDay && day >= 5 && live.length >= 3 && !st.pending.some(d=>d.k.indexOf('ev_')===0)){
-    const pool = live.filter(m=>m.age>=6 && !(m.awayUntil>day));
-    if (pool.length){
-      const m = pick(pool);
-      const k = pick(['ev_accident','ev_ill','ev_kidnap']);
-      addPending(k, m);
-      st.nextEvDay = day + 3 + Math.floor(Math.random()*4);
+  if (st.nextEvDay===undefined) st.nextEvDay = day + 4;
+  if (day >= st.nextEvDay && day >= 3 && live.length >= 3 && !st.pending.some(d=>d.k.indexOf('ev_')===0)){
+    const cands = [];
+    live.forEach(m=>{
+      if (m.age < 6 || m.awayUntil > day) return;
+      if (m.age <= 24) cands.push({k:'ev_pocket', m, w:3});
+      if (m.age >= 6 && m.age <= 17) cands.push({k:'ev_tutor', m, w:2});
+      if (m.age >= 10 && m.age <= 22) cands.push({k:'ev_help', m, w:2});
+      cands.push({k:'ev_walk', m, w:3});
+      cands.push({k:'ev_ill', m, w:3});
+      if (live.length >= 2) cands.push({k:'ev_fight', m, w:2});
+      cands.push({k:'ev_accident', m, w:1});
+      cands.push({k:'ev_kidnap', m, w:0.5});
+    });
+    if (cands.length){
+      const tot = cands.reduce((a,c)=>a+c.w, 0);
+      let r = Math.random()*tot, chosen = cands[0];
+      for (let i=0;i<cands.length;i++){ r -= cands[i].w; if (r<=0){ chosen = cands[i]; break; } }
+      const extra = {};
+      if (chosen.k==='ev_fight'){
+        const other = live.filter(x=>x.id!==chosen.m.id);
+        if (other.length) extra.oid = pick(other).id;
+      }
+      addPending(chosen.k, chosen.m, extra);
+      st.nextEvDay = day + 2 + Math.floor(Math.random()*3);
     }
   }
 }
@@ -684,6 +731,30 @@ function decisionInfo(d){
     O('ادفع الفدية','يرجع حالاً · سعادة −٥',350,'دفعنا الفدية ورجع البيت حالاً',()=>{ hp(-5); }),
     O('بلّغ الشرطة','يرجع بعد يومين من غير دخل · سعادة −١٠',100,'الشرطة رجّعته بعد يومين',()=>{ m.awayUntil = day+2; hp(-10); }),
     O('فاوض بنفسك','يرجع بعد ٣ أيام · سعادة −١٥',0,'فاوضنا ورجع بعد ٣ أيام، وتعب جامد',()=>{ m.awayUntil = day+3; hp(-15); lv(-5); }),
+  ]};
+  if (d.k==='ev_pocket') return { m, title:'مصروف زيادة', line:nm+' بيطلب مصروف زيادة. تديله؟', opts:[
+    O('أديله زيادة','سعادة +٧ · حب +٦',60,'خد مصروف زيادة وبقى مبسوط',()=>{ hp(7); lv(6); }),
+    O('لأ، مفيش زيادة','سعادة −٤ · حب −٢',0,'مخدش زيادة وزعل شوية',()=>{ hp(-4); lv(-2); }),
+  ]};
+  if (d.k==='ev_walk') return { m, title:'نخرج نتمشى؟', line:nm+' بيقول نخرج كلنا نتمشى. نخرج؟', opts:[
+    O('نخرج كلنا','العيلة كلها سعادة +٦',120,'خرجنا كلنا واتمشينا، والكل رجع مبسوط',()=>{ alive().forEach(x=>{ x.happy = clamp(x.happy+6,0,100); }); }),
+    O('نقعد في البيت','سعادة −٢',0,'قعدنا في البيت وهو زعل شوية',()=>{ hp(-2); }),
+  ]};
+  if (d.k==='ev_tutor') return { m, title:'دروس خصوصية', line:nm+' ضعيف في الدراسة. نجيبله مدرس؟', opts:[
+    O('مدرس خصوصي','مهارة +١٢ · سعادة −٢',200,'بقى معاه مدرس خصوصي ومستواه اتحسن',()=>{ sk(12); hp(-2); }),
+    O('هذاكر لوحده','مهارة +٣',0,'قرر يذاكر لوحده، ومستواه اتحسن شوية',()=>{ sk(3); }),
+  ]};
+  if (d.k==='ev_fight'){
+    const o = byId(d.oid) || alive().find(x=>x.id!==m.id);
+    const on = o ? o.name : 'حد تاني';
+    return { m, title:'خلاف بين اتنين', line:nm+' و'+on+' اتخانقوا. تتدخلي؟', opts:[
+      O('أتدخل وأحلها','حب +٨ للاتنين',0,'تدخلت وحلت الخلاف بينهم',()=>{ lv(8); if (o){ o.love = clamp((o.love||50)+8,0,100); } }),
+      O('أسيبهم يحلوها','سعادة −٦ للاتنين',0,'سيبتهم يحلوها لوحدهم وزعلوا شوية',()=>{ hp(-6); if (o){ o.happy = clamp(o.happy-6,0,100); } }),
+    ]};
+  }
+  if (d.k==='ev_help') return { m, title:'شغل البيت', line:nm+' عرض يساعد في شغل البيت مقابل مصروف.', opts:[
+    O('أديله مصروف','سعادة +٦ · حب +٥ · مهارة +٢',50,'ساعد في البيت وخد مصروفه',()=>{ hp(6); lv(5); sk(2); }),
+    O('يساعد من غير فلوس','حب +٢ · سعادة −٣',0,'ساعد من غير مصروف وزعل شوية',()=>{ lv(2); hp(-3); }),
   ]};
   return null;
 }
@@ -1113,7 +1184,7 @@ function drawCard(m, i){
   const fc = frameColor(m);
   ctx.fillStyle = fc; rr(-w/2,-h/2,w,h,Math.max(12, w*0.16)); ctx.fill();
   const dens = density();
-  if (dens>=1){ drawCompactBody(m, w, h); ctx.restore(); return; }
+  if (dens>=1){ drawCompactBody(m, w, h); ctx.restore(); hit.cards.push({ id:m.id, x:p.x, y, w, h }); return; }
   ctx.strokeStyle='rgba(90,60,50,.42)'; ctx.lineWidth=3.5; ctx.stroke();
   if (dens===0){ ctx.fillStyle='rgba(255,255,255,.6)'; rr(-w/2+6,-h/2+6,w-12,h-12,Math.max(9,w*0.13)); ctx.fill(); }
   const blink = (m._blinkUntil||0) > NOW;
@@ -1879,6 +1950,11 @@ function toCanvas(e){
 }
 const ptrs = new Map();
 let dragging = false, pinchD = 0, pinchM = {x:0,y:0};
+function tapSlop(){
+  const r = cv.getBoundingClientRect();
+  const f = cv.width / Math.max(1, r.width);
+  return Math.max(14, 11 * f);
+}
 function pinchState(){
   const a = Array.from(ptrs.values());
   if (a.length < 2) return null;
@@ -1899,14 +1975,16 @@ cv.addEventListener('pointermove', e=>{
   if (ptrs.size >= 2){
     const ps = pinchState(); if (!ps) return;
     if (pinchD > 0){
-      cam.k = clamp(cam.k * (ps.d/pinchD), 0.7, 4);
+      const f = ps.d/pinchD;
+      if (Math.abs(f-1) > 0.004) zoomAt(f, ps.mx, ps.my);
       cam.dx += ps.mx - pinchM.x; cam.dy += ps.my - pinchM.y;
+      layout();
       dragging = true;
     }
     pinchD = ps.d; pinchM = {x:ps.mx, y:ps.my};
     return;
   }
-  if (Math.hypot(p.x-prev.sx, p.y-prev.sy) > 7) dragging = true;
+  if (Math.hypot(p.x-prev.sx, p.y-prev.sy) > tapSlop()) dragging = true;
   if (dragging){ cam.dx += p.x-prev.x; cam.dy += p.y-prev.y; }
 });
 function endPointer(e){
@@ -1993,6 +2071,9 @@ function doRow(id, x, y){
 
 /* ---------- draw ---------- */
 function draw(){
+  if (ui.decQueued && !ui.sheet && (st.pending||[]).length){
+    ui.decQueued = false; ui.decId = st.pending[0]; ui.sheetAnim = 0; openSheet('decide');
+  }
   drawBg();
   drawYard();
   drawTreePanel();
@@ -2002,10 +2083,10 @@ function draw(){
   ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
   drawTree();
   ctx.restore();
-  if (view.overX){
-    ctx.fillStyle='rgba(255,252,244,.94)'; rr(W/2-160, 1000, 320, 40, 20); ctx.fill();
+  if (view.overX || view.overY){
+    ctx.fillStyle='rgba(255,252,244,.94)'; rr(W/2-165, 1000, 330, 40, 20); ctx.fill();
     ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=2; ctx.stroke();
-    text('اسحب بصباعك تشوف باقي العيلة', W/2, 1021, 17, '#8a7360', 'center', 'normal');
+    text(view.overY ? 'اسحب لفوق وتحت تشوف باقي العيلة' : 'اسحب بصباعك تشوف باقي العيلة', W/2, 1021, 17, '#8a7360', 'center', 'normal');
   }
   drawVillageBand();
   drawParts();
@@ -2069,7 +2150,7 @@ function tick(ts){
   oldT += dt;
   if (oldT > 4){ oldT = 0; checkDeaths(); checkDecisions(); }
   st.dayT = (st.dayT||0) + dt;
-  if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); checkDeaths(); }
+  if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); checkDeaths(); if (st.day % 3 === 0) raiseDay(); }
   storyT += dt;
   if (storyT > 3){ storyT = 0;
     const s = storyReady();
@@ -2086,6 +2167,7 @@ function fitCanvas(){
 }
 function start(){
   load(); setTimeout(()=>{ try{ checkDeaths(); checkDecisions(); }catch(e){} }, 1500);
+  setTimeout(()=>{ try{ if (!ui.sheet && (st.pending||[]).length){ ui.decId = st.pending[0]; ui.sheetAnim = 0; openSheet('decide'); } }catch(e){} }, 2600);
   const away = clamp((Date.now()-(st.lastTs||Date.now()))/1000, 0, 8*3600);
   if (away > 60){
     const g2 = Math.floor(totalRate()*away*0.5);
@@ -2096,7 +2178,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
+    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout, zoomAt, cardOf, raiseDay, rateOf, addPending, hit,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
