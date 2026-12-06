@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.11.0';
+const GAME_VER = '1.11.1';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -203,7 +203,7 @@ const goneFromTree = m => !!(m && m.dead && ((st.day||0) - (m.diedDay||0)) >= 1)
 const alive = () => st.members.filter(m=>!m.dead);
 function die(m){
   if (!m || m.dead) return;
-  m.dead = true; m.diedDay = st.day||0; m.grief = false;
+  m.dead = true; m.diedDay = st.day||0; m.grief = false; densN = -1;
   st.lastDeathDay = st.day||0;
   Object.keys(st.staff||{}).forEach(id=>{ if (st.staff[id].mgr===m.id) st.staff[id].mgr = null; });
   const p = pos[m.id] || {x:360,y:400};
@@ -384,14 +384,21 @@ function clearFx(){ parts.length = 0; toasts.length = 0; }
 
 /* ---------- layout ---------- */
 const GEN_MARGIN = 116;
-const TREE_TOP = 252, TREE_BOTTOM = 1146, ROW_GAP = 26;
-const AREA = { x:16, y:246, w:W-32, h:1146-246 };
+const TREE_TOP = 252, TREE_BOTTOM = 1058, ROW_GAP = 26;
+const AREA = { x:16, y:246, w:W-32, h:1058-246 };
 const view = { s:1, ox:0, oy:0 };
 const cam = { k:1, dx:0, dy:0 };
 const CARD = [{w:152,h:182},{w:136,h:164},{w:122,h:148},{w:110,h:134},{w:100,h:122}];
 const ROWY = [300, 512, 716, 906, 1076];
 const SLOT = [170, 150, 134, 122, 112];
-const cardOf = g => CARD[Math.min(g, CARD.length-1)];
+const cardOf = g => {
+  const c = CARD[Math.min(g, CARD.length-1)];
+  const d = density();
+  if (d>=1){ const f = d>=2 ? 0.86 : 0.95; const w = c.w*f; return {w, h: Math.round(w*1.08)}; }
+  return {w:c.w, h:c.h+18};
+};
+const MINSC = () => (density()>=1 ? 0.95 : 0.62);
+const rowGap = () => (density()>=2 ? 18 : ROW_GAP);
 let pos = {};
 let rowScale = {};
 function layout(){
@@ -411,8 +418,8 @@ function layout(){
       else { used[m.id]=1; units.push({ids:[m.id]}); }
     });
     const card = CARD[Math.min(g, CARD.length-1)];
-    const perRow = Math.max(2, Math.floor(availW/(card.w*0.62*1.12)));
-    rowScale[g] = clamp(availW/(Math.min(units.length, perRow)*card.w*1.12), 0.62, 1);
+    const perRow = Math.max(2, Math.floor(availW/(card.w*MINSC()*1.12)));
+    rowScale[g] = clamp(availW/(Math.min(units.length, perRow)*card.w*1.12), MINSC(), 1);
     const cw = card.w*rowScale[g], ch = card.h*rowScale[g];
     const slot = Math.min(SLOT[Math.min(g, SLOT.length-1)], cw*1.12);
     for (let s2=0; s2<units.length; s2+=perRow){
@@ -431,7 +438,7 @@ function layout(){
       x0 = clamp(x0, GEN_MARGIN + slot/2, W - 46 - wTot + slot/2);
       const y = cursor + ch/2;
       ids.forEach((id,i)=>{ pos[id] = { x: x0 + i*slot, y }; });
-      cursor = y + ch/2 + ROW_GAP;
+      cursor = y + ch/2 + rowGap();
     }
   });
   // fit the whole family into the tree area, then apply the user's pinch/pan
@@ -606,45 +613,45 @@ function checkDecisions(){
 function decisionInfo(d){
   const m = byId(d.mid); if (!m) return null;
   const nm = m.name;
-  const O = (name, sub, cost, fn)=>({name, sub, cost, fn});
+  const O = (name, sub, cost, res, fn)=>({name, sub, cost, res, fn});
   const sk = (n)=>{ m.skill = clamp((m.skill||50)+n,0,100); };
   const lv = (n)=>{ m.love = clamp((m.love||50)+n,0,100); };
   const hp = (n)=>{ m.happy = clamp(m.happy+n,0,100); };
   const day = st.day||0;
   if (d.k==='school') return { m, title:'مدرسة '+nm, line:nm+' كبر وجه وقت المدرسة. تختاري إيه؟', opts:[
-    O('مدرسة حكومية','مهارة +٦ · حب +٣',200,()=>{ sk(6); lv(3); m.eduSchool='gov'; }),
-    O('مدرسة خاصة','مهارة +١٠ · سعادة +٥ · دخل أعلى بعدين',300,()=>{ sk(10); hp(5); m.eduMul=(m.eduMul||0)+0.04; m.eduSchool='priv'; }),
-    O('مدرسة لغات','مهارة +٧ · حب +٨',250,()=>{ sk(7); lv(8); m.eduSchool='lang'; }),
-    O('تعليم في البيت','مهارة +٢ · مجاني',0,()=>{ sk(2); m.eduSchool='home'; }),
+    O('مدرسة حكومية','مهارة +٦ · حب +٣',200,'اتقبل في المدرسة الحكومية، ومهارته زادت',()=>{ sk(6); lv(3); m.eduSchool='gov'; }),
+    O('مدرسة خاصة','مهارة +١٠ · سعادة +٥ · دخل أعلى بعدين',300,'دخل مدرسة خاصة، ومستواه أعلى من الأول',()=>{ sk(10); hp(5); m.eduMul=(m.eduMul||0)+0.04; m.eduSchool='priv'; }),
+    O('مدرسة لغات','مهارة +٧ · حب +٨',250,'اتقبل في مدرسة اللغات وبقى بيحب المدرسة',()=>{ sk(7); lv(8); m.eduSchool='lang'; }),
+    O('تعليم في البيت','مهارة +٢ · مجاني',0,'هيتعلم في البيت، شوية مهارة وبس',()=>{ sk(2); m.eduSchool='home'; }),
   ]};
   if (d.k==='college') return { m, title:'جامعة '+nm, line:nm+' خلص المدرسة. إيه الخطوة الجاية؟', opts:[
-    O('جامعة حكومية','مهارة +١٠ · دخل أعلى بعدين',250,()=>{ sk(10); m.eduMul=(m.eduMul||0)+0.08; m.eduCollege='gov'; }),
-    O('جامعة خاصة','مهارة +١٤ · دخل أعلى كتير',300,()=>{ sk(14); m.eduMul=(m.eduMul||0)+0.12; m.eduCollege='priv'; }),
-    O('معهد فني','مهارة +٨ · سعادة +٤',200,()=>{ sk(8); hp(4); m.eduMul=(m.eduMul||0)+0.05; m.eduCollege='tech'; }),
-    O('شغل على طول','من غير دراسة · مجاني',0,()=>{ lv(3); m.eduCollege='work'; }),
+    O('جامعة حكومية','مهارة +١٠ · دخل أعلى بعدين',250,'اتقبل في الجامعة الحكومية',()=>{ sk(10); m.eduMul=(m.eduMul||0)+0.08; m.eduCollege='gov'; }),
+    O('جامعة خاصة','مهارة +١٤ · دخل أعلى كتير',300,'اتقبل في الجامعة الخاصة، ودخله هيعلى',()=>{ sk(14); m.eduMul=(m.eduMul||0)+0.12; m.eduCollege='priv'; }),
+    O('معهد فني','مهارة +٨ · سعادة +٤',200,'دخل المعهد الفني واتعلم صنعة',()=>{ sk(8); hp(4); m.eduMul=(m.eduMul||0)+0.05; m.eduCollege='tech'; }),
+    O('شغل على طول','من غير دراسة · مجاني',0,'قرر يشتغل من غير دراسة',()=>{ lv(3); m.eduCollege='work'; }),
   ]};
   if (d.k==='career'){
     if (!d.step) return { m, title:'مستقبل '+nm, line:'شغل حكومي ولا خاص؟', opts:[
-      O('حكومي','دخل ثابت وراحة · سعادة +٥',0,()=>{ m.sector='gov'; hp(5); d.step=1; d.keep=1; }),
-      O('خاص','دخل أعلى ×١٫١٢ وتعب أكتر',0,()=>{ m.sector='priv'; hp(-3); d.step=1; d.keep=1; }),
+      O('حكومي','دخل ثابت وراحة · سعادة +٥',0,'اتجه للشغل الحكومي، وراحته في الأول',()=>{ m.sector='gov'; hp(5); d.step=1; d.keep=1; }),
+      O('خاص','دخل أعلى ×١٫١٢ وتعب أكتر',0,'اتجه للشغل الخاص، دخل أعلى وتعب أكتر',()=>{ m.sector='priv'; hp(-3); d.step=1; d.keep=1; }),
     ]};
     return { m, title:'مجال '+nm, line:'أي مجال '+nm+' يشتغل فيه؟', opts:Object.keys(FIELDS).map(f=>
-      O(FIELDS[f].name, FIELDS[f].jobs.map(j=>JOBS[j].name).join(' · '), 0, ()=>{ m.field=f; d.openJob=1; })) };
+      O(FIELDS[f].name, FIELDS[f].jobs.map(j=>JOBS[j].name).join(' · '), 0, 'اختار مجال '+FIELDS[f].name+'، ودلوقتي يختار الشغل', ()=>{ m.field=f; d.openJob=1; })) };
   }
   if (d.k==='ev_accident') return { m, title:'حادثة!', line:nm+' اتعرض لحادثة. تعملي إيه؟', opts:[
-    O('مستشفى خاص','يتعالج بسرعة · سعادة +٤',300,()=>{ hp(4); }),
-    O('مستشفى حكومي','يرتاح يوم · دخله بيقل',120,()=>{ m.sickUntil = day+1; }),
-    O('علاج في البيت','يرتاح ٣ أيام · سعادة −١٢',0,()=>{ m.sickUntil = day+3; hp(-12); sk(-4); }),
+    O('مستشفى خاص','يتعالج بسرعة · سعادة +٤',300,'اتعالج في مستشفى خاص وبقى تمام',()=>{ hp(4); }),
+    O('مستشفى حكومي','يرتاح يوم · دخله بيقل',120,'اتعالج في الحكومي وهيرتاح يوم',()=>{ m.sickUntil = day+1; }),
+    O('علاج في البيت','يرتاح ٣ أيام · سعادة −١٢',0,'هيتعالج في البيت ويرتاح ٣ أيام',()=>{ m.sickUntil = day+3; hp(-12); sk(-4); }),
   ]};
   if (d.k==='ev_ill') return { m, title:'تعب مفاجئ', line:nm+' تعبان فجأة. تعملي إيه؟', opts:[
-    O('دكتور','يخف خلاص · سعادة +٣',250,()=>{ hp(3); }),
-    O('دوا من الصيدلية','يرتاح يوم · دخله بيقل',80,()=>{ m.sickUntil = day+1; }),
-    O('راحة في البيت','يرتاح ٣ أيام · سعادة −٨',0,()=>{ m.sickUntil = day+3; hp(-8); }),
+    O('دكتور','يخف خلاص · سعادة +٣',250,'راح للدكتور وخد الدوا وخِف',()=>{ hp(3); }),
+    O('دوا من الصيدلية','يرتاح يوم · دخله بيقل',80,'جاب دوا من الصيدلية وهيرتاح يوم',()=>{ m.sickUntil = day+1; }),
+    O('راحة في البيت','يرتاح ٣ أيام · سعادة −٨',0,'هيرتاح في البيت ٣ أيام',()=>{ m.sickUntil = day+3; hp(-8); }),
   ]};
   if (d.k==='ev_kidnap') return { m, title:'خطف!', line:nm+' اتخطف! ومحدش هيروح من العيلة للأبد.', opts:[
-    O('ادفع الفدية','يرجع حالاً · سعادة −٥',350,()=>{ hp(-5); }),
-    O('بلّغ الشرطة','يرجع بعد يومين من غير دخل · سعادة −١٠',100,()=>{ m.awayUntil = day+2; hp(-10); }),
-    O('فاوض بنفسك','يرجع بعد ٣ أيام · سعادة −١٥',0,()=>{ m.awayUntil = day+3; hp(-15); lv(-5); }),
+    O('ادفع الفدية','يرجع حالاً · سعادة −٥',350,'دفعنا الفدية ورجع البيت حالاً',()=>{ hp(-5); }),
+    O('بلّغ الشرطة','يرجع بعد يومين من غير دخل · سعادة −١٠',100,'الشرطة رجّعته بعد يومين',()=>{ m.awayUntil = day+2; hp(-10); }),
+    O('فاوض بنفسك','يرجع بعد ٣ أيام · سعادة −١٥',0,'فاوضنا ورجع بعد ٣ أيام، وتعب جامد',()=>{ m.awayUntil = day+3; hp(-15); lv(-5); }),
   ]};
   return null;
 }
@@ -659,9 +666,15 @@ function answerDecision(d, i){
   if (d.keep){ d.keep = 0; save(); ui.decId = d; ui.sheetAnim = 1; return; }
   st.pending = st.pending.filter(x=>x!==d);
   save();
-  if (d.k==='career' && d.openJob){ ui.jobFor = m; ui.sel = m; ui.jobPage = 0; openSheet('job'); return; }
-  if (st.pending.length){ ui.decId = st.pending[0]; ui.sheetAnim = 1; }
-  else closeSheet();
+  ui.result = { mid:m.id, title:info.title, line:o.res || (o.name+' خلص'), sub:incomeLine(m),
+    next:(d.k==='career' && d.openJob ? 'job' : null) };
+  ui.sheetAnim = 0; openSheet('result');
+}
+function closeResult(){
+  const r = ui.result; ui.result = null;
+  if (r && r.next==='job'){ const m = byId(r.mid); if (m){ ui.jobFor = m; ui.sel = m; ui.jobPage = 0; openSheet('job'); return; } }
+  if ((st.pending||[]).length){ ui.decId = st.pending[0]; ui.sheetAnim = 0; openSheet('decide'); return; }
+  closeSheet();
 }
 function openDecisions(){
   checkDecisions();
@@ -985,7 +998,7 @@ function drawVillageBand(){
 /* ---------- tree ---------- */
 function drawTreePanel(){
   ctx.fillStyle = 'rgba(255,252,244,.34)';
-  rr(14, 236, W-28, 918, 30); ctx.fill();
+  rr(14, 236, W-28, 830, 30); ctx.fill();
 }
 function drawConnectors(){
   ctx.strokeStyle='rgba(120,90,70,.5)'; ctx.lineWidth=4; ctx.lineCap='round';
@@ -1006,6 +1019,42 @@ function drawConnectors(){
       ctx.beginPath(); ctx.moveTo(p.x, busY); ctx.lineTo(p.x, p.y - kc.h*krs/2 - 4); ctx.stroke(); });
   });
 }
+let densV = 0, densN = -1;
+function density(){
+  const n = st.members.length;
+  if (n !== densN){ densN = n; const live = alive().length; densV = live<=8 ? 0 : (live<=13 ? 1 : 2); }
+  return densV;
+}
+function drawCompactBody(m, w, h){
+  const fc = frameColor(m);
+  ctx.fillStyle = fc; rr(-w/2,-h/2,w,h,Math.max(10,w*0.18)); ctx.fill();
+  ctx.strokeStyle='rgba(90,60,50,.42)'; ctx.lineWidth=2.6; ctx.stroke();
+  drawPortrait(m, 0, -h*0.09, w*0.29, (m._blinkUntil||0) > NOW);
+  const plateH = Math.round(h*0.37);
+  const plateY = h/2 - plateH - 3;
+  ctx.fillStyle='rgba(255,255,255,.93)'; rr(-w/2+4, plateY, w-8, plateH, plateH*0.3); ctx.fill();
+  const nS = clamp(Math.round(w*0.20), 13, 22), aS = clamp(Math.round(w*0.14), 10, 15);
+  text(m.name, 0, plateY + plateH*0.33, nS, '#4a3b32');
+  text(an(m.age)+' سنة', 0, plateY + plateH*0.72, aS, '#8a7566', 'center', 'normal');
+  const lR = clamp(Math.round(w*0.115), 9, 14);
+  ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(w/2-lR-2, -h/2+lR+2, lR, 0, 7); ctx.fill();
+  text(an(m.lv), w/2-lR-2, -h/2+lR+2, clamp(Math.round(lR*1.1), 9, 15), '#7a5a1a');
+  if (!m.dead){
+    const dn = st.day||0;
+    const stt = pendingOf(m).length ? '#e0506a' : (m.awayUntil>dn ? '#8a5aa8' : (m.sickUntil>dn ? '#5a8aa8' : null));
+    if (stt){
+      ctx.fillStyle=stt; ctx.beginPath(); ctx.arc(-w/2+lR+2, -h/2+lR+2, lR, 0, 7); ctx.fill();
+      text('!', -w/2+lR+2, -h/2+lR+2, clamp(Math.round(lR*1.3), 10, 16), '#fff');
+    }
+  }
+  if (m.dead){
+    ctx.fillStyle='rgba(120,120,130,.62)'; rr(-w/2,-h/2,w,h,Math.max(10,w*0.18)); ctx.fill();
+    ctx.fillStyle='rgba(70,70,85,.92)'; rr(-w/2+4, plateY, w-8, plateH, plateH*0.3); ctx.fill();
+    text('رحمه الله', 0, plateY+plateH*0.5, clamp(Math.round(w*0.17),12,19), '#f0f0f5');
+  } else if (m.grief){
+    ctx.fillStyle='rgba(90,110,170,.9)'; ctx.beginPath(); ctx.arc(-w/2+lR+2, h/2-lR-2, lR*0.9, 0, 7); ctx.fill();
+  }
+}
 function drawCard(m, i){
   const p = pos[m.id]; if (!p) return;
   const card = cardOf(m.gen);
@@ -1018,15 +1067,17 @@ function drawCard(m, i){
   ctx.save(); ctx.translate(p.x, y); ctx.scale(sc, sc);
   const fc = frameColor(m);
   ctx.fillStyle = fc; rr(-w/2,-h/2,w,h,Math.max(12, w*0.16)); ctx.fill();
+  const dens = density();
+  if (dens>=1){ drawCompactBody(m, w, h); ctx.restore(); return; }
   ctx.strokeStyle='rgba(90,60,50,.42)'; ctx.lineWidth=3.5; ctx.stroke();
-  ctx.fillStyle='rgba(255,255,255,.6)'; rr(-w/2+6,-h/2+6,w-12,h-12,Math.max(9,w*0.13)); ctx.fill();
+  if (dens===0){ ctx.fillStyle='rgba(255,255,255,.6)'; rr(-w/2+6,-h/2+6,w-12,h-12,Math.max(9,w*0.13)); ctx.fill(); }
   const blink = (m._blinkUntil||0) > NOW;
   const nameSize = clamp(Math.round(w*0.16), 14, 24);
   const ageSize = clamp(Math.round(w*0.125), 11, 18);
   const lvH = w*0.21;
   drawPortrait(m, 0, -h*0.26, w*0.27, blink);
   const plateH = nameSize + ageSize + 10;
-  const plateY = h/2 - (lvH*0.9 + 8) - 2 - plateH;
+  const plateY = h/2 - (lvH*0.9 + 8) - 12 - plateH;
   const ageTxt = an(m.age)+' سنة';
   ctx.font = 'bold '+nameSize+'px "Segoe UI", Tahoma, Arial, sans-serif';
   const nameW = ctx.measureText(m.name).width;
@@ -1041,14 +1092,14 @@ function drawCard(m, i){
   ctx.fillStyle='#f5c85e'; rr(w/2-6-lvW, -h/2+6, lvW, lvH, lvH/2); ctx.fill();
   text(lvTxt, w/2-6-lvW/2, -h/2+6+lvH/2, Math.round(ageSize*1.05), '#7a5a1a');
   const stgCard = stageOf(m.age).id;
-  if (!m.job && (stgCard==='baby' || stgCard==='child' || stgCard==='teen')){
+  if (dens===0 && !m.job && (stgCard==='baby' || stgCard==='child' || stgCard==='teen')){
     const jn = m.gender==='f' ? 'بنت' : 'ولد';
     ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
     const jw = Math.min(w*0.62, ctx.measureText(jn).width + 22);
-    const jy = h/2 - lvH*0.86 - 6;
+    const jy = h/2 - lvH*0.86 - 14;
     ctx.fillStyle = m.gender==='f' ? 'rgba(255,214,228,.95)' : 'rgba(206,230,255,.95)';
-    rr(-w/2+6, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
-    text(jn, -w/2+6+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), m.gender==='f' ? '#a04a68' : '#3f5f8a');
+    rr(-w/2+10, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
+    text(jn, -w/2+10+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), m.gender==='f' ? '#a04a68' : '#3f5f8a');
   }
   if (!m.dead){
     const dn = st.day||0;
@@ -1060,22 +1111,22 @@ function drawCard(m, i){
       text(tg[0], -w/2+6+tw/2, -h/2+6+lvH*0.4, Math.round(ageSize*0.85), '#fff');
     }
   }
-  if (m.job && JOBS[m.job] && !m.dead){
+  if (dens<2 && m.job && JOBS[m.job] && !m.dead){
     const jn = JOBS[m.job].name;
     ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
     const jw = Math.min(w*0.62, ctx.measureText(jn).width + 16);
-    const jy = h/2 - lvH*0.86 - 6;
-    ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(-w/2+6, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
-    text(jn, -w/2+6+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), '#5a4a3a');
+    const jy = h/2 - lvH*0.86 - 14;
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(-w/2+10, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
+    text(jn, -w/2+10+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), '#5a4a3a');
   }
-  if (!m.dead) happyHearts(w/2 - 26, h/2 - lvH*0.55, m.happy, Math.max(4.5, w*0.036));
+  if (dens===0 && !m.dead){ const hk = Math.max(4.5, w*0.036); happyHearts(w/2 - 8 - (2*(hk*2.6) + hk), h/2 - lvH*0.68, m.happy, hk); }
   if (m.dead){
     ctx.fillStyle='rgba(120,120,130,.58)'; rr(-w/2,-h/2,w,h,Math.max(12, w*0.16)); ctx.fill();
     const dn = 'رحمه الله';
     ctx.font = 'bold '+Math.round(ageSize*0.95)+'px "Segoe UI", Tahoma, Arial, sans-serif';
     const dw = Math.min(w-14, ctx.measureText(dn).width + 20);
-    ctx.fillStyle='rgba(70,70,85,.9)'; rr(-dw/2, h/2-lvH*0.86-6, dw, lvH*0.8, lvH*0.4); ctx.fill();
-    text(dn, 0, h/2-lvH*0.86-6+lvH*0.4, Math.round(ageSize*0.95), '#f0f0f5');
+    ctx.fillStyle='rgba(70,70,85,.9)'; rr(-dw/2, h/2-lvH*0.86-14, dw, lvH*0.8, lvH*0.4); ctx.fill();
+    text(dn, 0, h/2-lvH*0.86-14+lvH*0.4, Math.round(ageSize*0.95), '#f0f0f5');
   } else if (m.grief){
     const dn = 'حزين';
     ctx.font = 'bold '+Math.round(ageSize*0.95)+'px "Segoe UI", Tahoma, Arial, sans-serif';
@@ -1226,6 +1277,35 @@ function drawParts(){
 }
 
 /* ---------- sheet frame ---------- */
+function wrapText(s2, x, y, size, color, maxW, lh){
+  ctx.direction='rtl'; ctx.fillStyle=color||'#4a3b32';
+  ctx.font='bold '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  const words = String(s2).split(/\s+/); const lines = []; let cur = '';
+  words.forEach(w=>{ const t = cur ? cur+' '+w : w; if (cur && ctx.measureText(t).width > maxW){ lines.push(cur); cur = w; } else cur = t; });
+  if (cur) lines.push(cur);
+  const y0 = y - (lines.length-1)*lh/2;
+  lines.forEach((ln,i)=>ctx.fillText(ln, x, y0+i*lh));
+}
+function drawPopupFrame(title, h, ribbon){
+  ui.sheetAnim = clamp(ui.sheetAnim + 1/8, 0, 1);
+  const e = 1-Math.pow(1-ui.sheetAnim,3);
+  ctx.fillStyle='rgba(40,30,26,'+(0.58*e)+')'; ctx.fillRect(0,0,W,H);
+  const pw = 620, px = W/2, py = 636 - h/2 + (1-e)*30;
+  ctx.fillStyle='rgba(90,60,40,.16)'; rr(px-pw/2+4, py+14, pw, h, 38); ctx.fill();
+  ctx.fillStyle='#fff8ee'; rr(px-pw/2, py, pw, h, 38); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.4)'; ctx.lineWidth=4; ctx.stroke();
+  const rw = 330, rh = 62;
+  ctx.fillStyle = ribbon || '#f7c9d8'; rr(px-rw/2, py-rh/2, rw, rh, 24); ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=4; ctx.stroke();
+  text(title, px, py+1, 27, '#5a2a3a');
+  hit.close = null;
+  return {px, py, pw, h};
+}
+function incomeLine(m){
+  if (!m || m.dead) return '';
+  if (m.job && JOBS[m.job]) return 'الدخل: '+fmt(rateOf(m))+' / ث';
+  return 'من غير شغل دلوقتي';
+}
 function drawSheetFrame(title, sy, sh, quiet){
   ui.sheetAnim = clamp(ui.sheetAnim + 1/8, 0, 1);
   const ease = 1-Math.pow(1-ui.sheetAnim,3);
@@ -1651,26 +1731,56 @@ function drawDecideSheet(){
   const d = ui.decId; const info = d && decisionInfo(d);
   if (!info){ closeSheet(); return; }
   const n = info.opts.length;
-  const sh = 230 + n*96 + 70;
-  const {bx,bw,by} = drawSheetFrame(info.title, Math.max(130, H-sh-100), sh);
+  const h = 262 + n*102 + 78;
+  const g = drawPopupFrame(info.title, h, '#f7c9d8');
   hit.rows.length = 0;
-  const fk = { gender:info.m.gender, variant:info.m.variant||'a', age:info.m.age, sticker:info.m.sticker||'none', frame:info.m.frame||0 };
-  drawPortrait(fk, bx+bw-70, by+130, 38, false);
-  text(info.m.name, bx+bw-124, by+112, 24, '#4a3b32', 'right');
-  fitText(info.line, bx+bw-124, by+148, 17, '#8a7566', 'right', bw-200);
+  const px = g.px, py = g.py, pw = g.pw;
+  const m = info.m;
+  const fk = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
+  drawPortrait(fk, px+pw/2-76, py+96, 46, (m._blinkUntil||0)>NOW);
+  text(m.name, px+pw/2-142, py+80, 28, '#4a3b32', 'right');
+  text(an(m.age)+' سنة', px+pw/2-142, py+114, 18, '#8a7566', 'right', 'normal');
+  const inc = incomeLine(m);
+  ctx.fillStyle='#f1e7d4'; rr(px-pw/2+26, py+70, 226, 48, 20); ctx.fill();
+  fitText(inc, px-pw/2+139, py+94, 17, '#7a5a1a', 'center', 206);
+  ctx.fillStyle='#f6efe2'; rr(px-pw/2+26, py+152, pw-52, 88, 22); ctx.fill();
+  wrapText(info.line, px, py+196, 20, '#6a5546', pw-110, 30);
   info.opts.forEach((o,i)=>{
-    const ry = by+200 + i*96;
+    const ry = py+256 + i*102;
     const ok = st.coins >= o.cost;
-    ctx.fillStyle = ok ? '#fdf3e3' : '#eee7da'; rr(bx+18, ry, bw-36, 86, 20); ctx.fill();
-    ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
-    text(o.name, bx+bw-40, ry+28, 24, ok?'#4a3b32':'#9a8f84', 'right');
-    fitText(o.sub, bx+bw-40, ry+62, 16, '#8a7566', 'right', bw-240);
-    ctx.fillStyle = ok ? '#f5c85e' : '#d8d0c0'; rr(bx+34, ry+20, 120, 46, 20); ctx.fill();
-    text(o.cost ? fmt(o.cost)+' ج' : 'مجاني', bx+94, ry+43, 20, '#6a4a10');
-    hit.rows.push({id:'dec_'+i, x:bx+18, y:ry, w:bw-36, h:86});
+    const bwi = pw-52;
+    ctx.fillStyle = ok ? (o.cost ? '#fdf3e3' : '#e8f5e6') : '#eee7da';
+    rr(px-bwi/2, ry, bwi, 88, 24); ctx.fill();
+    ctx.strokeStyle = ok ? 'rgba(120,90,70,.3)' : 'rgba(120,90,70,.16)'; ctx.lineWidth=3; ctx.stroke();
+    text(o.name, px+bwi/2-26, ry+30, 25, ok?'#4a3b32':'#9a8f84', 'right');
+    fitText(o.sub, px+bwi/2-26, ry+64, 16, '#8a7566', 'right', bwi-190);
+    ctx.fillStyle = ok ? '#f5c85e' : '#d8d0c0'; rr(px-bwi/2+22, ry+22, 142, 44, 20); ctx.fill();
+    text(o.cost ? fmt(o.cost) : 'مجاني', px-bwi/2+93, ry+45, 20, '#6a4a10');
+    hit.rows.push({id:'dec_'+i, x:px-bwi/2, y:ry, w:bwi, h:88});
   });
-  const left = st.pending.length-1;
-  text(left>0 ? 'في '+an(left)+' قرار تاني مستني' : 'القرار قرارك', W/2, by+sh-34, 17, '#a08a76', 'center', 'normal');
+  const left = (st.pending||[]).length-1;
+  if (left>0) text('في '+an(left)+' قرار تاني مستني', px, py+h-74, 16, '#a08a76', 'center', 'normal');
+  ctx.fillStyle='#efe6d8'; rr(px-95, py+h-56, 190, 44, 20); ctx.fill();
+  text('بعدين', px, py+h-34, 19, '#6a5546');
+  hit.rows.push({id:'decskip', x:px-95, y:py+h-56, w:190, h:44});
+}
+function drawResultSheet(){
+  const r = ui.result; if (!r){ closeSheet(); return; }
+  const m = byId(r.mid) || ui.sel;
+  const h = 412;
+  const g = drawPopupFrame(r.title, h, '#bfe8d8');
+  hit.rows.length = 0;
+  const px = g.px, py = g.py, pw = g.pw;
+  if (m){ const fk = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
+    drawPortrait(fk, px, py+104, 50, false);
+    text(m.name, px, py+168, 22, '#4a3b32');
+  }
+  ctx.fillStyle='#f6efe2'; rr(px-pw/2+26, py+192, pw-52, 84, 22); ctx.fill();
+  wrapText(r.line, px, py+234, 21, '#5a4a3a', pw-110, 30);
+  if (r.sub) text(r.sub, px, py+290, 19, '#7a5a1a');
+  ctx.fillStyle='#f5a24a'; rr(px-190, py+h-88, 380, 66, 26); ctx.fill();
+  text('تمام', px, py+h-55, 27, '#fff8ee');
+  hit.rows.push({id:'res_ok', x:px-190, y:py+h-88, w:380, h:66});
 }
 function drawDepartedSheet(){
   const {bx,bw,by} = drawSheetFrame('الإرث العائلي', 240, 760);
@@ -1814,6 +1924,7 @@ function doRow(id, x, y){
     if (!m.sector && !m.job && !m.field){ addPending('career', m); ui.decId = (st.pending||[]).find(d=>d.k==='career'&&d.mid===m.id); if (ui.decId){ openSheet('decide'); return; } }
     ui.jobFor = m; openSheet('job'); return; }
   if (id.indexOf('dec_')===0 && ui.decId){ answerDecision(ui.decId, +id.slice(4)); return; }
+  if (id==='res_ok'){ closeResult(); return; }
   if (id==='decskip'){ closeSheet(); return; }
   if (id==='cust' && m){ openSheet('custom'); return; }
   if (id==='marry' && m){ openPartner(m); return; }
@@ -1856,6 +1967,7 @@ function draw(){
   else if (ui.sheet==='departed') drawDepartedSheet();
   else if (ui.sheet==='reset') drawResetSheet();
   else if (ui.sheet==='decide') drawDecideSheet();
+  else if (ui.sheet==='result') drawResultSheet();
   else if (ui.sheet==='custom') drawCustomSheet();
   else if (ui.sheet==='story') drawStorySheet();
   else if (ui.sheet==='village'){ drawVillageSheet(false); }
@@ -1932,7 +2044,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    candidateList, isWidow, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
+    candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
