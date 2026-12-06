@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.13.0';
+const GAME_VER = '1.14.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -160,7 +160,7 @@ function defaultState(){
     v:2, coins:150, gems:3, crowns:0, xp:0, day:1, dayT:0, invested:0, village:{},
     members:[], couples:[], nextId:1, nextCouple:1,
     houseLv:1, owned:{}, daily:{date:'',claimed:false}, snd:{on:true,mus:.5,sfx:.7},
-    story:{done:[]}, lastTs:Date.now(),
+    story:{done:[]}, lastTs:Date.now(), debtDays:0, over:false, stats:{earned:0, dec:0},
   };
 }
 let resetting = false;
@@ -170,6 +170,9 @@ function normalize(){
   if(!st.snd) st.snd = {on:true,mus:.5,sfx:.7};
   if(!st.daily) st.daily = {date:'',claimed:false};
   if(!st.story) st.story = {done:[]};
+  if(!st.stats) st.stats = {earned:0, dec:0};
+  if(st.debtDays===undefined) st.debtDays = 0;
+  if(st.over===undefined) st.over = false;
   if(!st.couples) st.couples = [];
   if(!st.members || !st.members.length) seedFounders();
   fixNames();
@@ -288,6 +291,12 @@ function rateOf(m){
   return r * 1.6 * (m.grief ? 0.5 : 1);
 }
 const totalRate = () => st.members.reduce((s,m)=>s+rateOf(m),0) + villageRate();
+const plotsCount = () => Object.keys(st.village||{}).reduce((n,k)=>n+(st.village[k]||0),0);
+const upkeepDaily = () => {
+  const raw = Math.round(600*(st.houseLv||1) + 180*alive().length + 450*plotsCount());
+  const cap = Math.round(totalRate()*150*0.70);
+  return Math.max(80, Math.min(raw, Math.max(80, cap)));
+};
 const lvCost = m => Math.round(40 * Math.pow(1.65, m.lv-1));
 const wealth = () => st.coins + st.invested;
 const playerLv = () => 1 + Math.floor(st.xp/60);
@@ -627,6 +636,7 @@ const FIELDS = {
 const pendingOf = m => (st.pending||[]).filter(d=>d.mid===m.id);
 function hasPending(k, m){ return (st.pending||[]).some(d=>d.k===k && d.mid===m.id); }
 function addPending(k, m, extra){
+  if (st.over) return;
   if (!st.pending) st.pending = [];
   if (hasPending(k, m)) return;
   st.pending.push(Object.assign({k, mid:m.id, step:0}, extra||{}));
@@ -635,6 +645,40 @@ function addPending(k, m, extra){
   toast(t+' عند '+m.name);
   sfx('pop'); save();
   queueDecision(st.pending[st.pending.length-1]);
+}
+function newDay(){
+  toast('يوم جديد ('+an(st.day)+')');
+  checkDeaths();
+  if (st.day % 3 === 0) raiseDay();
+  chargeUpkeep();
+}
+function chargeUpkeep(){
+  if (st.over) return;
+  const up = upkeepDaily();
+  st.coins -= up;
+  const living = alive().length;
+  const canFail = (st.day >= 4) && living >= 3;
+  if (st.coins < 0){
+    if (canFail){
+      st.debtDays = (st.debtDays||0) + 1;
+      const interest = Math.max(1, Math.round(-st.coins*0.10));
+      st.coins -= interest;
+      if (st.debtDays >= 3){ endRun(); return; }
+      toast('مش قادرين نسدد! دين '+fmt(-st.coins)+' · باقي '+an(3-st.debtDays)+' يوم');
+      sfx('sad');
+    } else {
+      st.debtDays = 0;
+      toast('مصاريف البيت النهاردة '+fmt(up)+'، وسحبنا من المدخرات');
+    }
+  } else {
+    st.debtDays = 0;
+    toast('مصاريف البيت النهاردة '+fmt(up));
+  }
+  save();
+}
+function endRun(){
+  st.over = true; st.debtDays = 3; ui.sheet = null; ui.decQueued = false; ui.decId = null;
+  sfx('sad'); save();
 }
 function queueDecision(d){
   if (!d) return;
@@ -652,6 +696,7 @@ function raiseDay(){
   if (any) toast('مرتبات العيلة زادت لوحدها');
 }
 function checkDecisions(){
+  if (st.over) return;
   if (!st.pending) st.pending = [];
   st.pending = st.pending.filter(d=>{ const m = byId(d.mid); return m && !m.dead; });
   const live = alive();
@@ -763,6 +808,7 @@ function answerDecision(d, i){
   const o = info.opts[i]; if (!o) return;
   if (st.coins < o.cost){ sfx('sad'); toast('محتاجة '+fmt(o.cost)+' كوينز'); return; }
   st.coins -= o.cost;
+  if (st.stats) st.stats.dec = (st.stats.dec||0) + 1;
   o.fn();
   const m = info.m;
   sfx('buy'); addXp(2);
@@ -1284,7 +1330,8 @@ function drawHud(){
   // top bar
   ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,12,W-36,78,34); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
-  coinIcon(672,51,19); fitText(fmt(st.coins), 646, 51, 26, '#7a5a1a', 'right', 102);
+  coinIcon(672,51,19); fitText((st.coins<0?'−':'')+fmt(Math.abs(st.coins)), 646, 51, 26, st.coins<0?'#c0392b':'#7a5a1a', 'right', 102);
+  if (st.coins < 0) text('دين', 596, 78, 15, '#c0392b', 'right', 'normal');
   gemIcon(548,51,17); fitText(an(st.gems), 524, 51, 26, '#2e6a8a', 'right', 104);
   crownIcon(428,51,15); fitText(an(st.crowns), 402, 51, 26, '#8a6420', 'right', 158);
   ctx.fillStyle='#cdb8ec'; rr(34,24,196,54,26); ctx.fill();
@@ -1300,12 +1347,23 @@ function drawHud(){
   fitText('+'+fmt(inc)+' / ث', 129, 129, 22, '#2e5a40', 'center', 168);
   // goal ribbon
   const goal = nextGoal();
+  const upk = upkeepDaily();
+  if (st.coins < 0){
+    ctx.fillStyle='#f6c9c9'; rr(18,168,W-36,52,26); ctx.fill();
+    ctx.strokeStyle='rgba(190,60,60,.4)'; ctx.lineWidth=2.5; ctx.stroke();
+    fitText('العيلة في دين '+fmt(-st.coins)+' · باقي '+an(Math.max(0,3-(st.debtDays||0)))+' يوم', W/2, 194, 21, '#9c2f2f', 'center', 620);
+  } else if (st.coins < upk*1.5){
+    ctx.fillStyle='#fbe6bd'; rr(18,168,W-36,52,26); ctx.fill();
+    ctx.strokeStyle='rgba(180,130,40,.4)'; ctx.lineWidth=2.5; ctx.stroke();
+    fitText('مصاريف البيت النهاردة '+fmt(upk)+' · معاك '+fmt(st.coins), W/2, 194, 21, '#8a5f1a', 'center', 620);
+  } else {
   ctx.fillStyle='rgba(255,252,244,.9)'; rr(18,168,W-36,52,26); ctx.fill();
   if (goal){
     const p = clamp(st.coins/goal.price,0,1);
     ctx.fillStyle='#ef7d9b'; rr(26,176,(W-52)*p,36,18); ctx.fill();
     fitText('بنجمع لـ: '+goal.label+' ('+fmt(goal.price)+')', W/2, 194, 21, p>0.55?'#fff':'#7a5a4a', 'center', 620);
   } else text('العيلة وصلت لأعلى حاجة!', W/2, 194, 21, '#7a5a4a');
+  }
   // gift button
   const gx=676, gy=262;
   hit.gift = {x:gx, y:gy, r:34};
@@ -1998,6 +2056,10 @@ cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
 function near(x,y,o,pad){ return o && Math.hypot(x-o.x, y-o.y) <= (o.r||30) + (pad||0); }
 function handleTap(x,y){
+  if (st.over){
+    if (hit.over && inRect(x,y,hit.over.x,hit.over.y,hit.over.w,hit.over.h)){ freshRun(); }
+    return;
+  }
   if (ui.sheet==='story'){ advanceStory(); return; }
   if (ui.sheet){
     if (hit.close && near(x,y,hit.close)){ closeSheet(); return; }
@@ -2106,6 +2168,34 @@ function draw(){
   else if (ui.sheet==='village'){ drawVillageSheet(false); }
   else if (ui.sheet==='plot'){ drawVillageSheet(true); drawPlotSheet(); }
   else if (ui.sheet==='staffpick'){ drawVillageSheet(true); drawStaffPick(); }
+  if (st.over) drawGameOver();
+}
+
+function drawGameOver(){
+  ctx.fillStyle='rgba(40,28,24,.74)'; ctx.fillRect(0,0,W,H);
+  const cw=580, ch=720, cx=W/2, cy=H/2;
+  ctx.fillStyle='#fdf6ea'; rr(cx-cw/2, cy-ch/2, cw, ch, 38); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.3)'; ctx.lineWidth=4; ctx.stroke();
+  text('خلصت اللعبة', cx, cy-ch/2+76, 40, '#8a3a3a');
+  text('العيلة أفلسست بعد '+an(3)+' أيام في دين', cx, cy-ch/2+120, 24, '#a05a4a', 'center', 'normal');
+  const f = st.members.find(m=>!m.dead) || st.members[0];
+  if (f) drawPortrait({gender:f.gender,variant:f.variant||'a',age:f.age,sticker:'none',frame:f.frame||0}, cx, cy-ch/2+226, 58, false);
+  const rows = [
+    ['اليوم', an(st.day)],
+    ['أفراد العيلة', an(alive().length)],
+    ['الأجيال', an(maxGen()+1)],
+    ['إجمالي اللي كسبناه', fmt(Math.round(st.stats.earned||0))],
+    ['قرارات اتاخدت', an(st.stats.dec||0)],
+  ];
+  rows.forEach((r,i)=>{
+    const y = cy-20+i*66;
+    ctx.fillStyle='#f4ebdb'; rr(cx-230, y-26, 460, 52, 20); ctx.fill();
+    text(r[0], cx+200, y, 21, '#7a6552', 'right', 'normal');
+    fitText(r[1], cx-200, y, 24, '#4a3b32', 'left', 260);
+  });
+  ctx.fillStyle='#f5a24a'; rr(cx-190, cy+ch/2-104, 380, 70, 30); ctx.fill();
+  text('ابدأ من جديد', cx, cy+ch/2-68, 29, '#fff8ee');
+  hit.over = {x:cx-190, y:cy+ch/2-104, w:380, h:70};
 }
 
 /* ---------- loop ---------- */
@@ -2115,8 +2205,10 @@ function tick(ts){
   const t = ts/1000;
   const dt = clamp(t - last, 0, 0.1); last = t; NOW = t;
   if (!st) return;
+  if (st.over){ draw(); return; }
   const gain = totalRate()*dt;
   st.coins += gain;
+  if (st.stats) st.stats.earned = (st.stats.earned||0) + gain;
   coinT += dt;
   if (coinT > 1.2 && st.members.length){
     coinT = 0;
@@ -2150,7 +2242,7 @@ function tick(ts){
   oldT += dt;
   if (oldT > 4){ oldT = 0; checkDeaths(); checkDecisions(); }
   st.dayT = (st.dayT||0) + dt;
-  if (st.dayT > 150){ st.dayT = 0; st.day++; toast('يوم جديد ('+an(st.day)+')'); checkDeaths(); if (st.day % 3 === 0) raiseDay(); }
+  if (st.dayT > 150){ st.dayT = 0; st.day++; newDay(); }
   storyT += dt;
   if (storyT > 3){ storyT = 0;
     const s = storyReady();
@@ -2178,7 +2270,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout, zoomAt, cardOf, raiseDay, rateOf, addPending, hit,
+    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout, zoomAt, cardOf, raiseDay, rateOf, addPending, hit, upkeepDaily, chargeUpkeep, newDay, endRun, plotsCount,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
