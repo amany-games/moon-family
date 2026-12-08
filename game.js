@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.17.0';
+const GAME_VER = '1.18.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -1682,6 +1682,66 @@ function inRect(x,y,rx,ry,rw,rh){ return x>rx && x<rx+rw && y>ry && y<ry+rh; }
 
 
 /* ---------- home / servants / wishes ---------- */
+const WALK_LINES = {
+  cook: ['الأكل قرب يخلص','عملت حاجة حلوة النهاردة','مين عايز ياكل؟','المطبخ نضيف','هعمل كيكة'],
+  maid: ['البيت نضيف','هغسل الهدوم','فين المكنسة؟','هروق الأرض','الشغل خلص'],
+  nanny: ['الولاد بيلعبوا','هذاكر معاهم','يلا نقرا حكاية','هحكي لهم حكاية','الولاد كبروا'],
+  gardener: ['الورد جميل النهاردة','هسقي الزرع','الشمس حلوة','الزرع طالع','هقص الحشيش'],
+};
+const TALK_GENERIC = ['صباح الخير','الجو حلو النهاردة','ربنا يخلي العيلة','تسلم إيدك'];
+let walkers = [];
+let talkNext = 0;
+function syncWalkers(){
+  const keep = [];
+  (st.servants||[]).forEach((v,i)=>{
+    let w = walkers.find(x=>x.role===v.role);
+    if (!w) w = { role:v.role, u:0.14+i*0.24, dir:(i%2?1:-1), pause:rnd(0,1.4), bubble:null, until:0,
+      spd:rnd(0.055,0.095), dy:rnd(-7,9) };
+    keep.push(w);
+  });
+  walkers = keep;
+}
+function stepWalkers(dt){
+  syncWalkers();
+  walkers.forEach(w=>{
+    if (w.pause > 0){ w.pause -= dt; }
+    else {
+      w.u += w.dir * (w.spd||0.07) * dt;
+      if (w.u > 0.93){ w.u = 0.93; w.dir = -1; w.pause = rnd(1.2,2.8); }
+      if (w.u < 0.07){ w.u = 0.07; w.dir = 1; w.pause = rnd(1.2,2.8); }
+    }
+    if (w.bubble && NOW > w.until) w.bubble = null;
+  });
+  if (NOW > talkNext){
+    const free = walkers.filter(w=>!w.bubble);
+    if (free.length){
+      const w = pick(free);
+      w.bubble = pick((WALK_LINES[w.role]||[]).concat(TALK_GENERIC));
+      w.until = NOW + 3.8;
+      talkNext = NOW + rnd(3.5,6.5);
+    } else talkNext = NOW + 1.5;
+  }
+}
+function drawWalkerBubble(txt, x, y, k){
+  ctx.font = 'bold '+Math.round(17*k)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+  const tw = Math.min(196*k, ctx.measureText(txt).width + 28*k);
+  const bh = 34*k;
+  ctx.fillStyle='rgba(255,255,255,.97)'; rr(x-tw/2, y-bh, tw, bh, bh*0.45); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.97)';
+  ctx.beginPath(); ctx.moveTo(x-8*k, y-1); ctx.lineTo(x+8*k, y-1); ctx.lineTo(x, y+10*k); ctx.closePath(); ctx.fill();
+  fitText(txt, x, y-bh/2, 17*k, '#4a3b32', 'center', tw-16*k);
+}
+function drawWalkers(k, mapX, baseY){
+  syncWalkers();
+  walkers.forEach(w=>{
+    const x = mapX(w.u);
+    const y = baseY + (w.dy||0);
+    const bob = Math.abs(Math.sin(NOW*6 + w.u*9)) * 2.5;
+    drawServantFigure(w.role, x, y - bob, k);
+    if (w.bubble) drawWalkerBubble(w.bubble, x, y - 100*k, k);
+  });
+}
 function drawServantFigure(roleId, x, y, k){
   k = k || 1;
   const r = ROLES.find(v=>v.id===roleId) || ROLES[0];
@@ -1780,8 +1840,9 @@ function drawHomeSheet(){
   ctx.fillStyle='#ffe9a8'; ctx.beginPath(); ctx.arc(sx+sw-64, by+140, 32, 0, 7); ctx.fill();
   ctx.fillStyle='#fffdf8';
   [[sx+96,by+152,28],[sx+126,by+144,22],[sx+70,by+148,19]].forEach(c=>{ ctx.beginPath(); ctx.arc(c[0],c[1],c[2],0,7); ctx.fill(); });
-  ctx.fillStyle='#bfe0b8'; rr(sx, by+398, sw, 102, 22); ctx.fill();
-  const gy = by+478, hx = bx+bw/2;
+  ctx.fillStyle='#bfe0b8'; rr(sx, by+366, sw, 134, 22); ctx.fill();
+  ctx.fillStyle='rgba(150,185,120,.35)'; rr(sx+10, by+452, sw-20, 40, 20); ctx.fill();
+  const gy = by+446, hx = bx+bw/2;
   ctx.fillStyle='#f7ecdc'; rr(hx-150, gy-186, 300, 186, 12); ctx.fill();
   ctx.strokeStyle='rgba(90,60,45,.5)'; ctx.lineWidth=4; ctx.stroke();
   ctx.fillStyle='#c98a6a'; rr(hx+92, gy-286, 32, 62, 6); ctx.fill(); ctx.stroke();
@@ -1796,18 +1857,19 @@ function drawHomeSheet(){
   ctx.strokeStyle='rgba(90,60,45,.28)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.moveTo(hx-93, gy-158); ctx.lineTo(hx-93, gy-100); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(hx+93, gy-158); ctx.lineTo(hx+93, gy-100); ctx.stroke();
-  drawWishTreeArt(sx+78, gy+18, 0.92);
+  drawWishTreeArt(sx+74, gy+18, 0.92);
   const sv = (st.servants||[]).slice(0, maxServants());
   if (sv.length){
-    const gap = 82, startX = hx - (sv.length-1)*gap/2 - 8;
-    sv.forEach((v,i)=>{ drawServantFigure(v.role, startX + i*gap, gy+14, 0.9); });
+    drawWalkers(0.9, u=>sx+120 + u*(sw-240), by+486);
   } else {
-    ctx.fillStyle='rgba(255,255,255,.7)'; rr(hx-150, gy-40, 300, 40, 12); ctx.fill();
-    text('مفيش خدم في البيت لسه', hx, gy-20, 19, '#6a5546');
+    ctx.fillStyle='rgba(255,255,255,.7)'; rr(hx-150, by+440, 300, 40, 12); ctx.fill();
+    text('مفيش خدم في البيت لسه', hx, by+460, 19, '#6a5546');
   }
-  if (st.guest) drawGuestFigure(sx+sw-86, gy+14, 0.9);
+  if (st.guest) drawGuestFigure(sx+sw-72, gy+16, 0.9);
   const nsv = (st.servants||[]).length;
-  fitText('الخدم: '+an(nsv)+' من '+an(maxServants())+' · أجرهم '+fmt(servantsWage())+' في اليوم', W/2, by+534, 19, '#6a5546', 'center', bw-80);
+  const statusTxt = nsv ? ('الخدم: '+an(nsv)+' من '+an(maxServants())+' · أجرهم '+fmt(servantsWage())+' في اليوم')
+    : ('مفيش خدم لسه · البيت ده بياخد '+an(maxServants()));
+  fitText(statusTxt, W/2, by+534, 19, '#6a5546', 'center', bw-80);
   const bwd = bw-44, bxx = bx+22;
   // wish tree row
   let ry = by+556;
@@ -2759,6 +2821,7 @@ function tick(ts){
   });
   decayT += dt;
   if (decayT > 30){ decayT = 0; const vh = villageHappy()*0.12; const fl = hasTr('ring')?60:40; st.members.forEach(m=>{ m.happy = clamp(m.happy - 1 + vh, fl, 100); }); }
+  stepWalkers(dt);
   momT += dt;
   if (momT > 3.2){ momT = 0; pickMoment(); }
   oldT += dt;
@@ -2798,7 +2861,7 @@ function start(){
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
-    staffOf, fixNames, repair: ()=>{ st.members.forEach(m=>{ if(m.dead) return; if(!m.lifespan||m.lifespan<m.age) m.lifespan = m.age>=88 ? m.age : Math.max(rollLifespan(m.age), m.age+2); }); }, die, checkDeaths, alive, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, ROLES, hireServant, fireServant, makeWish, hostGuest, declineGuest, maxServants, servantsWage, hasServant, get moment(){ return moments; },
+    staffOf, fixNames, repair: ()=>{ st.members.forEach(m=>{ if(m.dead) return; if(!m.lifespan||m.lifespan<m.age) m.lifespan = m.age>=88 ? m.age : Math.max(rollLifespan(m.age), m.age+2); }); }, die, checkDeaths, alive, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, ROLES, hireServant, fireServant, makeWish, hostGuest, declineGuest, maxServants, servantsWage, hasServant, get walkers(){ return walkers; }, stepWalkers, get moment(){ return moments; },
   };
   fitCanvas();
   window.addEventListener('resize', fitCanvas);
