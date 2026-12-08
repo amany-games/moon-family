@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.15.1';
+const GAME_VER = '1.16.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -271,6 +271,7 @@ const portraitKey = m => {
 /* ---------- economy ---------- */
 function rateOf(m){
   if (m.dead) return 0;
+  if (m.age < 18) return -(m.age < 3 ? 3 : (m.age < 12 ? 4 : 5));
   const stg = stageOf(m.age);
   let r = stg.base;
   if (m.job && JOBS[m.job]) {
@@ -1372,8 +1373,8 @@ function drawHud(){
   text('ثروة العيلة', 686, 114, 18, '#8a7566', 'right', 'normal');
   fitText(fmt(wealth()), 686, 140, 30, '#7a5a1a', 'right', 400);
   const inc = totalRate();
-  ctx.fillStyle='#a9dfc0'; rr(34,108,190,42,21); ctx.fill();
-  fitText('+'+fmt(inc)+' / ث', 129, 129, 22, '#2e5a40', 'center', 168);
+  ctx.fillStyle = inc < 0 ? '#f6c9c9' : '#a9dfc0'; rr(34,108,190,42,21); ctx.fill();
+  fitText((inc<0?'−':'+')+fmt(Math.abs(inc))+' / ث', 129, 129, 22, inc < 0 ? '#9c2f2f' : '#2e5a40', 'center', 168);
   // goal ribbon
   const goal = nextGoal();
   const upk = upkeepDaily();
@@ -1381,6 +1382,10 @@ function drawHud(){
     ctx.fillStyle='#f6c9c9'; rr(18,168,W-36,52,26); ctx.fill();
     ctx.strokeStyle='rgba(190,60,60,.4)'; ctx.lineWidth=2.5; ctx.stroke();
     fitText('العيلة في دين '+fmt(-st.coins)+' · باقي '+an(Math.max(0,3-(st.debtDays||0)))+' يوم', W/2, 194, 21, '#9c2f2f', 'center', 620);
+  } else if (inc < 0){
+    ctx.fillStyle='#fbe6bd'; rr(18,168,W-36,52,26); ctx.fill();
+    ctx.strokeStyle='rgba(180,130,40,.4)'; ctx.lineWidth=2.5; ctx.stroke();
+    fitText('العيلة بتخسر '+fmt(Math.abs(inc))+' / ث لحد ما الولاد يكبروا ويشتغلوا', W/2, 194, 20, '#8a5f1a', 'center', 620);
   } else if (st.coins < upk*1.5){
     ctx.fillStyle='#fbe6bd'; rr(18,168,W-36,52,26); ctx.fill();
     ctx.strokeStyle='rgba(180,130,40,.4)'; ctx.lineWidth=2.5; ctx.stroke();
