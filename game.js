@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.14.0';
+const GAME_VER = '1.15.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -171,6 +171,7 @@ function normalize(){
   if(!st.daily) st.daily = {date:'',claimed:false};
   if(!st.story) st.story = {done:[]};
   if(!st.stats) st.stats = {earned:0, dec:0};
+  if(!st.treasures) st.treasures = [];
   if(st.debtDays===undefined) st.debtDays = 0;
   if(st.over===undefined) st.over = false;
   if(!st.couples) st.couples = [];
@@ -282,6 +283,7 @@ function rateOf(m){
   }
   if (m.eduMul) r *= (1 + m.eduMul);
   if (m.raise) r *= (1 + m.raise);
+  if (hasTr('gold')) r *= 1.03;
   const dnow = st.day||0;
   if (m.awayUntil > dnow) return 0;
   if (m.sickUntil > dnow) r *= 0.5;
@@ -633,6 +635,29 @@ const FIELDS = {
   biz:{ name:'الهندسة والحسابات', jobs:['eng','acct'] },
   art:{ name:'الفن', jobs:['art'] },
 };
+const TREASURES = [
+  {id:'gold',   name:'صندوق الجواهر والذهب', eff:'دخل العيلة +٣٪', c1:'#f5c85e', c2:'#c9952c'},
+  {id:'pen',    name:'القلم السحري',        eff:'مهارة +١ للكل كل يوم', c1:'#8ed7f5', c2:'#3f88ad'},
+  {id:'carpet', name:'السجادة الطايرة',      eff:'الحوادث والخطف أرخص ٣٠٪', c1:'#c9a6ea', c2:'#6a56a0'},
+  {id:'lamp',   name:'المصباح القديم',       eff:'أمنية مجانية كل جيل', c1:'#f5a24a', c2:'#b06a1e'},
+  {id:'ring',   name:'الخاتم الأزرق',        eff:'السعادة متقلش عن ٦٠', c1:'#7ab8e8', c2:'#2e6a8a'},
+  {id:'book',   name:'كتاب الحكايات',        eff:'ألماسة زيادة مع كل جيل', c1:'#ef7d9b', c2:'#b95d78'},
+];
+const hasTr = id => (st.treasures||[]).some(t=>t.id===id);
+function checkTreasures(silent){
+  if (!st.treasures) st.treasures = [];
+  const g = maxGen();
+  let added = 0;
+  while (st.treasures.length < Math.min(TREASURES.length, g)){
+    const t = TREASURES[st.treasures.length];
+    st.treasures.push({ id:t.id, gen: st.treasures.length+1, day: st.day||0 });
+    if (t.id==='book') st.gems = (st.gems||0)+1;
+    added++;
+    if (!silent){ toast('الكنز العائلي: '+t.name); sfx('gift'); }
+  }
+  if (added) save();
+}
+const decCost = (d, o) => (hasTr('carpet') && (d.k==='ev_accident' || d.k==='ev_kidnap')) ? Math.round(o.cost*0.7) : o.cost;
 const pendingOf = m => (st.pending||[]).filter(d=>d.mid===m.id);
 function hasPending(k, m){ return (st.pending||[]).some(d=>d.k===k && d.mid===m.id); }
 function addPending(k, m, extra){
@@ -649,6 +674,8 @@ function addPending(k, m, extra){
 function newDay(){
   toast('يوم جديد ('+an(st.day)+')');
   checkDeaths();
+  if (hasTr('pen')) alive().forEach(m=>{ m.skill = clamp((m.skill||50)+1, 0, 100); });
+  checkTreasures(true);
   if (st.day % 3 === 0) raiseDay();
   chargeUpkeep();
 }
@@ -806,8 +833,9 @@ function decisionInfo(d){
 function answerDecision(d, i){
   const info = decisionInfo(d); if (!info) { st.pending = st.pending.filter(x=>x!==d); return; }
   const o = info.opts[i]; if (!o) return;
-  if (st.coins < o.cost){ sfx('sad'); toast('محتاجة '+fmt(o.cost)+' كوينز'); return; }
-  st.coins -= o.cost;
+  const cst = decCost(d, o);
+  if (st.coins < cst){ sfx('sad'); toast('محتاجة '+fmt(cst)+' كوينز'); return; }
+  st.coins -= cst;
   if (st.stats) st.stats.dec = (st.stats.dec||0) + 1;
   o.fn();
   const m = info.m;
@@ -860,6 +888,7 @@ function confirmBaby(name){
   st.coins -= cost;
   const b = addMember({ gender:ui.babyGender, name, age:0, gen:c.gen+1, parentCouple:c.id,
     frame: ui.babyGender==='f'?0:1, happy:80 });
+  checkTreasures(false);
   const a = byId(c.a), bb = byId(c.b);
   if (a) a.happy = clamp(a.happy+10,0,100);
   if (bb) bb.happy = clamp(bb.happy+10,0,100);
@@ -1383,6 +1412,14 @@ function drawHud(){
   text('قرار', dx2, dy2+26, 13, '#7a5a1a');
   const np = (st.pending||[]).length;
   if (np){ ctx.fillStyle='#e0506a'; ctx.beginPath(); ctx.arc(dx2+24,dy2-24,13,0,7); ctx.fill(); text(an(np), dx2+24, dy2-23, 15, '#fff'); }
+  const tx3=676, ty3=532;
+  hit.treasure = {x:tx3, y:ty3, r:34};
+  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(tx3,ty3,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#c9952c'; rr(tx3-20,ty3-12,40,26,6); ctx.fill();
+  ctx.fillStyle='#f5c85e'; rr(tx3-20,ty3-20,40,12,6); ctx.fill();
+  ctx.strokeStyle='#8a5f1a'; ctx.lineWidth=2.5; ctx.strokeRect(tx3-20,ty3-12,40,26);
+  text('الكنز', tx3, ty3+25, 13, '#8a5f1a');
   hit.legacy = {x:lx, y:ly, r:34};
   ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(lx,ly,34,0,7); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
@@ -1921,7 +1958,8 @@ function drawDecideSheet(){
   wrapText(info.line, px, py+306, 21, '#6a5546', pw-110, 31);
   info.opts.forEach((o,i)=>{
     const ry = py+372 + i*104;
-    const ok = st.coins >= o.cost;
+    const costShown = decCost(d, o);
+    const ok = st.coins >= costShown;
     const bwi = pw-52;
     ctx.fillStyle = ok ? (o.cost ? '#fdf3e3' : '#e8f5e6') : '#eee7da';
     rr(px-bwi/2, ry, bwi, 88, 24); ctx.fill();
@@ -1929,7 +1967,7 @@ function drawDecideSheet(){
     text(o.name, px+bwi/2-26, ry+30, 25, ok?'#4a3b32':'#9a8f84', 'right');
     fitText(o.sub, px+bwi/2-26, ry+64, 16, '#8a7566', 'right', bwi-190);
     ctx.fillStyle = ok ? '#f5c85e' : '#d8d0c0'; rr(px-bwi/2+22, ry+22, 142, 44, 20); ctx.fill();
-    text(o.cost ? fmt(o.cost) : 'مجاني', px-bwi/2+93, ry+45, 20, '#6a4a10');
+    text(costShown ? fmt(costShown) : 'مجاني', px-bwi/2+93, ry+45, 20, '#6a4a10');
     hit.rows.push({id:'dec_'+i, x:px-bwi/2, y:ry, w:bwi, h:88});
   });
   const left = (st.pending||[]).length-1;
@@ -1957,6 +1995,58 @@ function drawResultSheet(){
   ctx.fillStyle='#f5a24a'; rr(px-190, py+h-88, 380, 66, 26); ctx.fill();
   text('تمام', px, py+h-55, 27, '#fff8ee');
   hit.rows.push({id:'res_ok', x:px-190, y:py+h-88, w:380, h:66});
+}
+
+function trIcon(t, x, y, r, on){
+  ctx.save();
+  ctx.globalAlpha = on ? 1 : .38;
+  ctx.fillStyle = on ? t.c1 : '#d8d2c8';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = on ? t.c2 : '#b8b2a8'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = on ? t.c2 : '#b8b2a8';
+  if (t.id==='gold'){ rr(x-r*0.55, y-r*0.18, r*1.1, r*0.62, r*0.14); ctx.fill(); ctx.fillStyle='#fff8ee'; rr(x-r*0.1, y-r*0.1, r*0.2, r*0.3, 3); ctx.fill(); }
+  else if (t.id==='pen'){ ctx.save(); ctx.translate(x,y); ctx.rotate(-0.6); ctx.fillRect(-r*0.12, -r*0.62, r*0.24, r*1.05); ctx.beginPath(); ctx.moveTo(-r*0.12, r*0.43); ctx.lineTo(r*0.12, r*0.43); ctx.lineTo(0, r*0.7); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  else if (t.id==='carpet'){ ctx.fillStyle = on ? t.c1 : '#d8d2c8'; rr(x-r*0.6, y-r*0.3, r*1.2, r*0.6, r*0.2); ctx.fill(); ctx.strokeStyle = on ? '#fff8ee' : '#e8e2d8'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x-r*0.5,y); ctx.lineTo(x+r*0.5,y); ctx.stroke(); }
+  else if (t.id==='lamp'){ ctx.beginPath(); ctx.ellipse(x, y+r*0.05, r*0.55, r*0.4, 0, 0, 7); ctx.fill(); ctx.fillRect(x-r*0.1, y-r*0.6, r*0.2, r*0.5); }
+  else if (t.id==='ring'){ ctx.strokeStyle = on ? t.c2 : '#b8b2a8'; ctx.lineWidth = r*0.18; ctx.beginPath(); ctx.arc(x, y+r*0.08, r*0.44, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y-r*0.36, r*0.2, 0, 7); ctx.fill(); }
+  else if (t.id==='book'){ rr(x-r*0.5, y-r*0.42, r*1.0, r*0.84, r*0.12); ctx.fill(); ctx.strokeStyle='#fff8ee'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(x, y-r*0.4); ctx.lineTo(x, y+r*0.4); ctx.stroke(); }
+  ctx.restore();
+}
+function drawTreasureSheet(){
+  const hasLamp0 = hasTr('lamp');
+  const sh0 = 116 + TREASURES.length*104 + (hasLamp0?88:26);
+  const {bx,bw,by} = drawSheetFrame('كنز العيلة', 1092-sh0, sh0);
+  hit.rows.length = 0;
+  const owned = st.treasures || [];
+  text('كل جيل جديد بيدخل العيلة بيسيب حاجة ليها', W/2, by+92, 18, '#8a7566', 'center', 'normal');
+  TREASURES.forEach((t,i)=>{
+    const ry = by+112 + i*104;
+    const rec = owned.find(x=>x.id===t.id);
+    const on = !!rec;
+    ctx.fillStyle = on ? '#fdf3e3' : '#f2eee6';
+    rr(bx+24, ry, bw-48, 94, 20); ctx.fill();
+    ctx.strokeStyle = on ? 'rgba(120,90,70,.26)' : 'rgba(120,90,70,.12)'; ctx.lineWidth=2.5; ctx.stroke();
+    trIcon(t, bx+bw-76, ry+47, 30, on);
+    text(t.name, bx+bw-124, ry+38, 23, on ? '#4a3b32' : '#9a9086', 'right');
+    fitText(t.eff, bx+bw-124, ry+70, 17, on ? '#8a7566' : '#a8a096', 'right', bw-210);
+    if (on){
+      const gl = GEN_LABEL[Math.min(rec.gen, GEN_LABEL.length-1)];
+      ctx.fillStyle='#e8f5e6'; rr(bx+34, ry+26, 152, 42, 18); ctx.fill();
+      fitText('من '+gl, bx+110, ry+53, 15, '#2e5a40', 'center', 140);
+    } else {
+      text('لسه مقفول', bx+46, ry+54, 16, '#a8a096', 'left', 'normal');
+    }
+  });
+  const hasLamp = hasTr('lamp');
+  const wishLeft = hasLamp && (st.lampGen||0) !== maxGen();
+  const wy = by+112 + TREASURES.length*104 + 6;
+  if (hasLamp){
+    const ok = wishLeft;
+    ctx.fillStyle = ok ? '#f5a24a' : '#e6e0d4';
+    rr(bx+90, wy, bw-180, 66, 26); ctx.fill();
+    text(ok ? 'اطلب أمنية (مجانية)' : 'استعملت أمنية الجيل ده', W/2, wy+41, 23, ok ? '#fff8ee' : '#a8a096');
+    if (ok) hit.rows.push({id:'tr_wish', x:bx+90, y:wy, w:bw-180, h:66});
+  }
 }
 function drawDepartedSheet(){
   const {bx,bw,by} = drawSheetFrame('الإرث العائلي', 240, 760);
@@ -2070,6 +2160,7 @@ function handleTap(x,y){
     return;
   }
   if (hit.gift && near(x,y,hit.gift,6)){ claimDaily(); return; }
+  if (hit.treasure && near(x,y,hit.treasure,6)){ openSheet('treasure'); return; }
   if (hit.legacy && near(x,y,hit.legacy,6)){ openSheet('departed'); return; }
   if (hit.dec && near(x,y,hit.dec,6)){ openDecisions(); return; }
   for (const t of hit.tabs){
@@ -2110,6 +2201,14 @@ function doRow(id, x, y){
   if (id==='job' && m){
     if (!m.sector && !m.job && !m.field){ addPending('career', m); ui.decId = (st.pending||[]).find(d=>d.k==='career'&&d.mid===m.id); if (ui.decId){ openSheet('decide'); return; } }
     ui.jobFor = m; openSheet('job'); return; }
+  if (id==='tr_wish'){
+    if (!hasTr('lamp') || (st.lampGen||0) === maxGen()) return;
+    st.lampGen = maxGen();
+    st.coins += 2000;
+    alive().forEach(m=>{ m.happy = clamp(m.happy+5, 0, 100); });
+    sfx('gift'); toast('أمنية المصباح: ٢٠٠٠ كوينز و سعادة للكل');
+    save(); return;
+  }
   if (id.indexOf('dec_')===0 && ui.decId){ answerDecision(ui.decId, +id.slice(4)); return; }
   if (id==='res_ok'){ closeResult(); return; }
   if (id==='decskip'){ closeSheet(); return; }
@@ -2160,6 +2259,7 @@ function draw(){
   else if (ui.sheet==='shop') drawShopSheet();
   else if (ui.sheet==='set') drawSetSheet();
   else if (ui.sheet==='departed') drawDepartedSheet();
+  else if (ui.sheet==='treasure') drawTreasureSheet();
   else if (ui.sheet==='reset') drawResetSheet();
   else if (ui.sheet==='decide') drawDecideSheet();
   else if (ui.sheet==='result') drawResultSheet();
@@ -2236,7 +2336,7 @@ function tick(ts){
     if (!m._nextBlink || t > m._nextBlink){ m._blinkUntil = t + 0.13; m._nextBlink = t + rnd(2.4, 5.0); }
   });
   decayT += dt;
-  if (decayT > 30){ decayT = 0; const vh = villageHappy()*0.12; st.members.forEach(m=>{ m.happy = clamp(m.happy - 1 + vh, 40, 100); }); }
+  if (decayT > 30){ decayT = 0; const vh = villageHappy()*0.12; const fl = hasTr('ring')?60:40; st.members.forEach(m=>{ m.happy = clamp(m.happy - 1 + vh, fl, 100); }); }
   momT += dt;
   if (momT > 3.2){ momT = 0; pickMoment(); }
   oldT += dt;
@@ -2270,7 +2370,7 @@ function start(){
   window.__fam = {
     get st(){ return st; }, ui, STORY, JOBS, DECOR, HOUSE, CHAR_SHOP,
     buyHouse, buyDecor, buyChar, claimDaily, levelUp, setJob, openPartner, marry,
-    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout, zoomAt, cardOf, raiseDay, rateOf, addPending, hit, upkeepDaily, chargeUpkeep, newDay, endRun, plotsCount,
+    cam, view, candidateList, isWidow, density, checkDecisions, answerDecision, decisionInfo, openDecisions, freshRun, openBaby, confirmBaby, openSheet, closeSheet, startStory, advanceStory, layout, zoomAt, cardOf, raiseDay, rateOf, addPending, hit, upkeepDaily, chargeUpkeep, newDay, endRun, plotsCount, TREASURES, checkTreasures, hasTr,
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
