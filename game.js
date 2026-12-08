@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.16.0';
+const GAME_VER = '1.17.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -172,6 +172,9 @@ function normalize(){
   if(!st.story) st.story = {done:[]};
   if(!st.stats) st.stats = {earned:0, dec:0};
   if(!st.treasures) st.treasures = [];
+  if(!st.servants) st.servants = [];
+  if(st.wishDay===undefined) st.wishDay = 0;
+  if(st.guest===undefined) st.guest = null;
   if(st.debtDays===undefined) st.debtDays = 0;
   if(st.over===undefined) st.over = false;
   if(!st.couples) st.couples = [];
@@ -296,7 +299,7 @@ function rateOf(m){
 const totalRate = () => st.members.reduce((s,m)=>s+rateOf(m),0) + villageRate();
 const plotsCount = () => Object.keys(st.village||{}).reduce((n,k)=>n+(st.village[k]||0),0);
 const upkeepDaily = () => {
-  const raw = Math.round(600*(st.houseLv||1) + 180*alive().length + 450*plotsCount());
+  const raw = Math.round(600*(st.houseLv||1) + 180*alive().length + 450*plotsCount() + servantsWage());
   const cap = Math.round(totalRate()*150*0.70);
   return Math.max(80, Math.min(raw, Math.max(80, cap)));
 };
@@ -588,6 +591,9 @@ function marry(m, cand){
   confetti(50); heartBurst(360, 480, 12); sfx('wed');
   toast('فرح! '+m.name+' اتجوز '+sp.name); addXp(10);
   ui.sheet = 'member'; ui.sel = m; save();
+  if (!st.over && m.age>=18 && m.coupleId && !childrenOf(m.coupleId).length){
+    addPending('babyq', m, { cid: m.coupleId });
+  }
 }
 function trainCost(m, key){ const v = key==='skill' ? (m.skill||50) : (m.love||50); return Math.round(60 + v*5); }
 function train(m, key){
@@ -636,6 +642,80 @@ const FIELDS = {
   biz:{ name:'الهندسة والحسابات', jobs:['eng','acct'] },
   art:{ name:'الفن', jobs:['art'] },
 };
+const ROLES = [
+  {id:'cook',     name:'طباخة',  wage:110, eff:'سعادة العيلة +٣ كل يوم',      c1:'#f5a24a', c2:'#b06a1e'},
+  {id:'maid',     name:'خدامة',  wage:90,  eff:'سعادة +٢ كل يوم',            c1:'#8ed7f5', c2:'#3f88ad'},
+  {id:'nanny',    name:'مربية',  wage:140, eff:'مهارة الولاد +١ كل يوم',      c1:'#c9a6ea', c2:'#6a56a0'},
+  {id:'gardener', name:'جنينة',  wage:70,  eff:'سعادة +١ ودخل +١٪',          c1:'#8ecf7a', c2:'#3f7a30'},
+];
+const GUEST_KINDS = ['قريبة من بعيد','جار','صاحب قديم','تاجر من السوق'];
+const maxServants = () => (st.houseLv||1) + 1;
+function memberStatus(m){
+  if (!m) return null;
+  if (m.dead) return { txt:'متوفي', c1:'#e8e4ea', c2:'#9a94a0', c3:'#5a5a6a' };
+  const sp = m.spouseId ? byId(m.spouseId) : null;
+  if (sp && !sp.dead) return { txt: m.gender==='f' ? 'متجوزة' : 'متجوز', c1:'#eaf7ee', c2:'#3f7a30', c3:'#2c5220' };
+  if (sp) return { txt: m.gender==='f' ? 'أرملة' : 'أرمل', c1:'#f3eefc', c2:'#6a56a0', c3:'#4a3a78' };
+  if ((m.age||0) >= 18) return { txt: m.gender==='f' ? 'عزباء' : 'أعزب', c1:'#e8f6fb', c2:'#3f88ad', c3:'#2e6a8a' };
+  return null;
+}
+function statusSuffix(m){
+  const s2 = memberStatus(m);
+  return s2 ? ' · '+s2.txt : '';
+}
+const servantsWage = () => (st.servants||[]).reduce((n,v)=>n+v.wage, 0);
+const hasServant = id => (st.servants||[]).some(v=>v.role===id);
+function hireServant(roleId){
+  const r = ROLES.find(x=>x.id===roleId); if (!r) return;
+  if (!st.servants) st.servants = [];
+  if (hasServant(roleId)){ toast('موظّف عندك خلاص'); return; }
+  if (st.servants.length >= maxServants()){ toast('البيت مش كبير كفاية، طوّر البيت الأول'); return; }
+  const cost = r.wage*2;
+  if (st.coins < cost){ sfx('sad'); toast('محتاجة '+fmt(cost)+' كوينز'); return; }
+  st.coins -= cost;
+  st.servants.push({ role:roleId, wage:r.wage, day:st.day||0 });
+  sfx('gift'); toast(r.name+' اشتغلت في البيت');
+  save();
+}
+function fireServant(roleId){
+  if (!st.servants) return;
+  const i = st.servants.findIndex(v=>v.role===roleId);
+  if (i < 0) return;
+  const r = ROLES.find(x=>x.id===roleId);
+  st.servants.splice(i,1);
+  toast((r?r.name:'الخدمة')+' سابت البيت');
+  save();
+}
+function makeWish(kind){
+  if ((st.wishDay||0) === (st.day||0)){ toast('شجرة الأمنيات مستنية بكرة'); return; }
+  const W = { health:{cost:400, label:'صحة'}, baraka:{cost:300, label:'بركة'}, luck:{cost:600, label:'حظ'} };
+  const w = W[kind]; if (!w) return;
+  if (st.coins < w.cost){ sfx('sad'); toast('محتاجة '+fmt(w.cost)+' كوينز'); return; }
+  st.coins -= w.cost;
+  st.wishDay = st.day||0;
+  if (kind==='health'){ alive().forEach(m=>{ m.happy = clamp(m.happy+10,0,100); }); toast('أمنية الصحة: العيلة كلها مبسوطة'); }
+  else if (kind==='baraka'){ st.coins += 900; toast('أمنية البركة: ٩٠٠ كوينز'); }
+  else { st.gems = (st.gems||0)+1; toast('أمنية الحظ: ألماسة'); }
+  sfx('gift'); save();
+}
+function hostGuest(){
+  const g = st.guest; if (!g) return;
+  if (st.coins < 200){ sfx('sad'); toast('محتاجة ٢٠٠ كوينز للعزومة'); return; }
+  st.coins -= 200;
+  alive().forEach(m=>{ m.happy = clamp(m.happy+6,0,100); });
+  let extra = '';
+  if (Math.random() < 0.35){ st.gems = (st.gems||0)+1; extra = ' وهداك ألماسة'; }
+  st.guest = null; sfx('gift');
+  toast('استضفت '+g.name+' وعزمته'+extra);
+  save();
+}
+function declineGuest(){
+  if (!st.guest) return;
+  const g = st.guest; st.guest = null;
+  alive().forEach(m=>{ m.happy = clamp(m.happy-2,0,100); });
+  toast('اعتذرت لـ'+g.name+' ومشي');
+  save();
+}
 const TREASURES = [
   {id:'gold',   name:'صندوق الجواهر والذهب', eff:'دخل العيلة +٣٪', c1:'#f5c85e', c2:'#c9952c'},
   {id:'pen',    name:'القلم السحري',        eff:'مهارة +١ للكل كل يوم', c1:'#8ed7f5', c2:'#3f88ad'},
@@ -667,7 +747,7 @@ function addPending(k, m, extra){
   if (hasPending(k, m)) return;
   st.pending.push(Object.assign({k, mid:m.id, step:0}, extra||{}));
   const t = { school:'قرار مدرسة', college:'قرار جامعة', career:'قرار مستقبل', ev_accident:'حادثة!', ev_ill:'تعب مفاجئ', ev_kidnap:'خطف!',
-    ev_pocket:'مصروف زيادة', ev_walk:'خروجة', ev_tutor:'دروس خصوصية', ev_fight:'خلاف', ev_help:'شغل البيت' }[k] || 'قرار';
+    ev_pocket:'مصروف زيادة', ev_walk:'خروجة', ev_tutor:'دروس خصوصية', ev_fight:'خلاف', ev_help:'شغل البيت', babyq:'قرار خلفة' }[k] || 'قرار';
   toast(t+' عند '+m.name);
   sfx('pop'); save();
   queueDecision(st.pending[st.pending.length-1]);
@@ -677,6 +757,26 @@ function newDay(){
   checkDeaths();
   if (hasTr('pen')) alive().forEach(m=>{ m.skill = clamp((m.skill||50)+1, 0, 100); });
   checkTreasures(true);
+  if ((st.servants||[]).length){
+    const hp = (hasServant('cook')?3:0) + (hasServant('maid')?2:0) + (hasServant('gardener')?1:0);
+    if (hp) alive().forEach(m=>{ m.happy = clamp(m.happy+hp,0,100); });
+    if (hasServant('nanny')) alive().filter(m=>m.age<18).forEach(m=>{ m.skill = clamp((m.skill||50)+1,0,100); });
+  }
+  if (st.babyLater){
+    Object.keys(st.babyLater).forEach(k2=>{
+      if ((st.day||0) < st.babyLater[k2]) return;
+      const cc = st.couples.find(x=>x.id===+k2);
+      delete st.babyLater[k2];
+      if (!cc) return;
+      const a = byId(cc.a), b = byId(cc.b);
+      if (a && b && !a.dead && !b.dead && !childrenOf(cc.id).length){ addPending('babyq', a, { cid: cc.id }); }
+    });
+  }
+  if (st.guest && (st.day - st.guest.day) >= 2){ st.guest = null; }
+  if (!st.guest && st.day >= 2 && Math.random() < 0.35){
+    st.guest = { name: pick(GUEST_KINDS), day: st.day };
+    toast('ضيف على الباب: '+st.guest.name);
+  }
   if (st.day % 3 === 0) raiseDay();
   chargeUpkeep();
 }
@@ -790,6 +890,16 @@ function decisionInfo(d){
     return { m, title:'مجال '+nm, line:'أي مجال '+nm+' يشتغل فيه؟', opts:Object.keys(FIELDS).map(f=>
       O(FIELDS[f].name, FIELDS[f].jobs.map(j=>JOBS[j].name).join(' · '), 0, 'اختار مجال '+FIELDS[f].name+'، ودلوقتي يختار الشغل', ()=>{ m.field=f; d.openJob=1; })) };
   }
+  if (d.k==='babyq'){
+    const cc = st.couples.find(x=>x.id===d.cid);
+    const other = cc ? byId(cc.a===m.id ? cc.b : cc.a) : null;
+    const on = other ? other.name : 'شريكه';
+    const bc = babyCost(d.cid);
+    return { m, title:'خلفة؟', line:nm+' و'+on+' اتجوزوا. يخلفوا دلوقتي ولا بعدين؟', opts:[
+      O('خلفوا دلوقتي','نختار اسم البيبي على طول · '+fmt(bc)+' كوينز', 0, 'قرروا يخلفوا دلوقتي، ونجهز اسم البيبي', ()=>{ d.openBaby = 1; }),
+      O('نأجلها ٣ أيام','هنفتكرها تاني بعد ٣ أيام', 0, 'قرروا يخلوا الخلفة لبعدين', ()=>{ if(!st.babyLater) st.babyLater={}; st.babyLater[d.cid] = (st.day||0)+3; }),
+    ]};
+  }
   if (d.k==='ev_accident') return { m, title:'حادثة!', line:nm+' اتعرض لحادثة. تعملي إيه؟', opts:[
     O('مستشفى خاص','يتعالج بسرعة · سعادة +٤',300,'اتعالج في مستشفى خاص وبقى تمام',()=>{ hp(4); }),
     O('مستشفى حكومي','يرتاح يوم · دخله بيقل',120,'اتعالج في الحكومي وهيرتاح يوم',()=>{ m.sickUntil = day+1; }),
@@ -845,12 +955,13 @@ function answerDecision(d, i){
   st.pending = st.pending.filter(x=>x!==d);
   save();
   ui.result = { mid:m.id, title:info.title, line:o.res || (o.name+' خلص'), sub:incomeLine(m),
-    next:(d.k==='career' && d.openJob ? 'job' : null) };
+    next:(d.k==='career' && d.openJob ? 'job' : (d.openBaby ? 'baby' : null)), cid:d.cid };
   ui.sheetAnim = 0; openSheet('result');
 }
 function closeResult(){
   const r = ui.result; ui.result = null;
   if (r && r.next==='job'){ const m = byId(r.mid); if (m){ ui.jobFor = m; ui.sel = m; ui.jobPage = 0; openSheet('job'); return; } }
+  if (r && r.next==='baby'){ openBaby(r.cid); return; }
   if ((st.pending||[]).length){ ui.decId = st.pending[0]; ui.sheetAnim = 0; openSheet('decide'); return; }
   closeSheet();
 }
@@ -1270,14 +1381,14 @@ function drawCard(m, i){
   drawPortrait(m, 0, -h*0.26, w*0.27, blink);
   const plateH = nameSize + ageSize + 10;
   const plateY = h/2 - (lvH*0.9 + 8) - 12 - plateH;
-  const ageTxt = an(m.age)+' سنة';
+  const ageTxt = an(m.age)+' سنة'+statusSuffix(m);
   ctx.font = 'bold '+nameSize+'px "Segoe UI", Tahoma, Arial, sans-serif';
   const nameW = ctx.measureText(m.name).width;
   ctx.font = ageSize+'px "Segoe UI", Tahoma, Arial, sans-serif';
   const plateW = Math.min(w-12, Math.max(nameW, ctx.measureText(ageTxt).width) + 22);
   ctx.fillStyle='rgba(255,255,255,.9)'; rr(-plateW/2, plateY, plateW, plateH, plateH*0.34); ctx.fill();
   text(m.name, 0, plateY + 4 + nameSize/2, nameSize, '#4a3b32');
-  text(ageTxt, 0, plateY + nameSize + 3 + ageSize/2, ageSize, '#8a7566', 'center', 'normal');
+  fitText(ageTxt, 0, plateY + nameSize + 3 + ageSize/2, ageSize, '#8a7566', 'center', plateW-12);
   const lvTxt = an(m.lv);
   ctx.font = 'bold '+Math.round(ageSize*1.05)+'px "Segoe UI", Tahoma, Arial, sans-serif';
   const lvW = Math.max(w*0.24, ctx.measureText(lvTxt).width + 16);
@@ -1356,7 +1467,7 @@ function drawTree(){
 
 /* ---------- hud ---------- */
 function drawHud(){
-  hit.tabs.length = 0; hit.gift = null; hit.legacy = null; hit.dec = null;
+  hit.tabs.length = 0; hit.gift = null; hit.legacy = null; hit.dec = null; hit.home = null; hit.staffBtn = null;
   // top bar
   ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,12,W-36,78,34); ctx.fill();
   ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
@@ -1432,6 +1543,32 @@ function drawHud(){
   ctx.strokeStyle='#6a56a0'; ctx.lineWidth=2.5; ctx.strokeRect(lx-17,ly-17,34,28);
   ctx.beginPath(); ctx.moveTo(lx,ly-17); ctx.lineTo(lx,ly+11); ctx.stroke();
   text('الإرث', lx, ly+25, 13, '#5a4a88');
+  // home / house button (left edge)
+  const hx2=44, hy2=262;
+  hit.home = {x:hx2, y:hy2, r:34};
+  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(hx2,hy2,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#f7ecdc'; rr(hx2-20,hy2-6,40,26,5); ctx.fill();
+  ctx.strokeStyle='rgba(90,60,45,.55)'; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle='#cf8f6d'; ctx.beginPath();
+  ctx.moveTo(hx2-25,hy2-4); ctx.lineTo(hx2,hy2-26); ctx.lineTo(hx2+25,hy2-4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#b06a1e'; rr(hx2-6,hy2+6,12,14,2); ctx.fill();
+  text('البيت', hx2, hy2+25, 13, '#7a5a4a');
+  if (st.guest){ ctx.fillStyle='#e0506a'; ctx.beginPath(); ctx.arc(hx2+24,hy2-24,13,0,7); ctx.fill(); text('!', hx2+24, hy2-23, 16, '#fff'); }
+  // hire staff button (left edge)
+  const sx2=44, sy2=352;
+  hit.staffBtn = {x:sx2, y:sy2, r:34};
+  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(sx2,sy2,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#8ed7f5'; rr(sx2-17,sy2-4,34,22,6); ctx.fill();
+  ctx.strokeStyle='#3f88ad'; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle='#fffaf0'; rr(sx2-9,sy2+2,18,14,4); ctx.fill();
+  ctx.fillStyle='#f7d9c4'; ctx.beginPath(); ctx.arc(sx2,sy2-18,12,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,80,60,.5)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#5a4030'; ctx.beginPath(); ctx.arc(sx2,sy2-21,12,Math.PI*1.02,Math.PI*1.98); ctx.fill();
+  text('خدم', sx2, sy2+25, 13, '#3f88ad');
+  const nsv = (st.servants||[]).length;
+  if (nsv){ ctx.fillStyle='#5aa8cf'; ctx.beginPath(); ctx.arc(sx2+24,sy2-24,13,0,7); ctx.fill(); text(an(nsv), sx2+24, sy2-23, 15, '#fff'); }
   const today = new Date().toDateString();
   if (!(st.daily.date===today && st.daily.claimed)){
     ctx.fillStyle='#e04848'; ctx.beginPath(); ctx.arc(gx+22,gy-22,12,0,7); ctx.fill();
@@ -1543,12 +1680,244 @@ function drawSheetFrame(title, sy, sh, quiet){
 }
 function inRect(x,y,rx,ry,rw,rh){ return x>rx && x<rx+rw && y>ry && y<ry+rh; }
 
+
+/* ---------- home / servants / wishes ---------- */
+function drawServantFigure(roleId, x, y, k){
+  k = k || 1;
+  const r = ROLES.find(v=>v.id===roleId) || ROLES[0];
+  ctx.fillStyle='rgba(90,70,55,.13)'; ctx.beginPath(); ctx.arc(x, y, 21*k, 0, 7); ctx.fill();
+  ctx.fillStyle='#f7d9c4';
+  rr(x-11*k, y-24*k, 8*k, 22*k, 4*k); ctx.fill();
+  rr(x+3*k,  y-24*k, 8*k, 22*k, 4*k); ctx.fill();
+  ctx.fillStyle='#f7d9c4';
+  rr(x-26*k, y-62*k, 9*k, 26*k, 4*k); ctx.fill();
+  rr(x+17*k, y-62*k, 9*k, 26*k, 4*k); ctx.fill();
+  ctx.fillStyle=r.c1; rr(x-19*k, y-66*k, 38*k, 46*k, 13*k); ctx.fill();
+  ctx.strokeStyle=r.c2; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle='#fffaf0'; rr(x-12*k, y-52*k, 24*k, 28*k, 8*k); ctx.fill();
+  ctx.fillStyle='#f7d9c4'; ctx.beginPath(); ctx.arc(x, y-80*k, 18*k, 0, 7); ctx.fill();
+  ctx.strokeStyle='rgba(120,80,60,.45)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#5a4030'; ctx.beginPath(); ctx.arc(x, y-83*k, 18*k, Math.PI*1.03, Math.PI*1.97); ctx.fill();
+  ctx.fillStyle='#4a3b32';
+  ctx.beginPath(); ctx.arc(x-6*k, y-79*k, 2.3*k, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+6*k, y-79*k, 2.3*k, 0, 7); ctx.fill();
+  ctx.strokeStyle='#a76a55'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(x, y-74*k, 5.5*k, 0.2*Math.PI, 0.8*Math.PI); ctx.stroke();
+  if (roleId==='cook'){
+    ctx.fillStyle='#fffaf0'; ctx.strokeStyle='rgba(120,90,70,.4)'; ctx.lineWidth=2;
+    rr(x-15*k, y-104*k, 30*k, 15*k, 7*k); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y-104*k, 13*k, Math.PI, 0); ctx.fill(); ctx.stroke();
+  } else if (roleId==='nanny'){
+    ctx.fillStyle='#f5b8c9'; ctx.beginPath(); ctx.arc(x-12*k, y-93*k, 7*k, 0, 7); ctx.fill();
+    ctx.fillStyle='#fff2f7'; ctx.beginPath(); ctx.arc(x-12*k, y-93*k, 3*k, 0, 7); ctx.fill();
+  } else if (roleId==='gardener'){
+    ctx.fillStyle='#e8d08a'; ctx.strokeStyle='rgba(120,90,70,.4)'; ctx.lineWidth=2;
+    rr(x-26*k, y-94*k, 52*k, 9*k, 4*k); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y-96*k, 15*k, Math.PI, 0); ctx.fill(); ctx.stroke();
+  } else {
+    ctx.fillStyle='#fffaf0'; ctx.strokeStyle='rgba(120,90,70,.4)'; ctx.lineWidth=2;
+    rr(x-17*k, y-96*k, 34*k, 10*k, 5*k); ctx.fill(); ctx.stroke();
+  }
+}
+function drawGuestFigure(x, y, k){
+  k = k || 1;
+  ctx.fillStyle='rgba(90,70,55,.13)'; ctx.beginPath(); ctx.arc(x, y, 23*k, 0, 7); ctx.fill();
+  ctx.fillStyle='#f7d9c4';
+  rr(x-11*k, y-24*k, 8*k, 22*k, 4*k); ctx.fill();
+  rr(x+3*k,  y-24*k, 8*k, 22*k, 4*k); ctx.fill();
+  ctx.fillStyle='#f7d9c4';
+  rr(x-28*k, y-64*k, 9*k, 26*k, 4*k); ctx.fill();
+  rr(x+19*k, y-64*k, 9*k, 26*k, 4*k); ctx.fill();
+  ctx.fillStyle='#c9a6ea'; rr(x-21*k, y-68*k, 42*k, 48*k, 14*k); ctx.fill();
+  ctx.strokeStyle='#6a56a0'; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle='#f7d9c4'; ctx.beginPath(); ctx.arc(x, y-82*k, 18*k, 0, 7); ctx.fill();
+  ctx.strokeStyle='rgba(120,80,60,.45)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#3f3028'; ctx.beginPath(); ctx.arc(x, y-85*k, 18*k, Math.PI*1.03, Math.PI*1.97); ctx.fill();
+  ctx.fillStyle='#4a3b32';
+  ctx.beginPath(); ctx.arc(x-6*k, y-81*k, 2.3*k, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+6*k, y-81*k, 2.3*k, 0, 7); ctx.fill();
+  ctx.strokeStyle='#a76a55'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(x, y-76*k, 5.5*k, 0.2*Math.PI, 0.8*Math.PI); ctx.stroke();
+  ctx.fillStyle='#ef9db0'; rr(x+24*k, y-52*k, 21*k, 19*k, 4*k); ctx.fill();
+  ctx.strokeStyle='#b95d78'; ctx.lineWidth=2; ctx.strokeRect(x+24*k, y-52*k, 21*k, 19*k);
+  ctx.fillStyle='#fff2f7'; ctx.fillRect(x+32*k, y-52*k, 4*k, 19*k);
+}
+function drawWishTreeArt(x, y, k){
+  k = k || 1;
+  ctx.fillStyle='#a2734a';
+  ctx.beginPath();
+  ctx.moveTo(x-11*k, y); ctx.lineTo(x-7*k, y-80*k); ctx.lineTo(x+7*k, y-80*k); ctx.lineTo(x+11*k, y);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#7a5230'; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.strokeStyle='#a2734a'; ctx.lineWidth=6*k; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x-2*k, y-56*k); ctx.lineTo(x-30*k, y-88*k); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x+2*k, y-60*k); ctx.lineTo(x+32*k, y-92*k); ctx.stroke();
+  ctx.lineCap='butt';
+  const blobs=[[0,-114,38],[-32,-94,26],[32,-98,26],[-20,-138,25],[18,-136,25],[0,-90,30]];
+  ctx.fillStyle='#f7c3d6';
+  blobs.forEach(b=>{ ctx.beginPath(); ctx.arc(x+b[0]*k, y+b[1]*k, b[2]*k, 0, 7); ctx.fill(); });
+  ctx.fillStyle='#ffd9e6';
+  blobs.forEach(b=>{ ctx.beginPath(); ctx.arc(x+(b[0]-7)*k, y+(b[1]-9)*k, b[2]*0.48*k, 0, 7); ctx.fill(); });
+  ctx.fillStyle='#fff2f7';
+  [[-48,-120,6],[46,-126,5],[6,-156,5],[-26,-72,4],[32,-66,4]].forEach(pp=>{
+    ctx.beginPath(); ctx.arc(x+pp[0]*k, y+pp[1]*k, pp[2]*k, 0, 7); ctx.fill();
+  });
+  const cols=['#8ed7f5','#f5c85e','#c9a6ea','#8ecf7a'];
+  for (let i=0;i<4;i++){
+    const rx2 = x + (i-1.5)*19*k;
+    const top = y - (74 - (i%2 ? 5 : 0))*k;
+    ctx.strokeStyle='rgba(140,110,100,.45)'; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.moveTo(rx2, top-11*k); ctx.lineTo(rx2, top); ctx.stroke();
+    ctx.fillStyle=cols[i]; rr(rx2-5*k, top, 10*k, 22*k, 3*k); ctx.fill();
+    ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(rx2, top+26*k, 4.5*k, 0, 7); ctx.fill();
+  }
+}
+function drawHomeSheet(){
+  const {bx,bw,by} = drawSheetFrame('البيت', 118, 926);
+  hit.rows.length = 0;
+  const sx = bx+14, sw = bw-28;
+  ctx.fillStyle='#d8eef9'; rr(sx, by+80, sw, 420, 26); ctx.fill();
+  ctx.fillStyle='#ffe9a8'; ctx.beginPath(); ctx.arc(sx+sw-64, by+140, 32, 0, 7); ctx.fill();
+  ctx.fillStyle='#fffdf8';
+  [[sx+96,by+152,28],[sx+126,by+144,22],[sx+70,by+148,19]].forEach(c=>{ ctx.beginPath(); ctx.arc(c[0],c[1],c[2],0,7); ctx.fill(); });
+  ctx.fillStyle='#bfe0b8'; rr(sx, by+398, sw, 102, 22); ctx.fill();
+  const gy = by+478, hx = bx+bw/2;
+  ctx.fillStyle='#f7ecdc'; rr(hx-150, gy-186, 300, 186, 12); ctx.fill();
+  ctx.strokeStyle='rgba(90,60,45,.5)'; ctx.lineWidth=4; ctx.stroke();
+  ctx.fillStyle='#c98a6a'; rr(hx+92, gy-286, 32, 62, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#cf8f6d'; ctx.beginPath();
+  ctx.moveTo(hx-182, gy-180); ctx.lineTo(hx, gy-294); ctx.lineTo(hx+182, gy-180); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#b06a1e'; rr(hx-40, gy-96, 80, 96, 10); ctx.fill();
+  ctx.strokeStyle='rgba(90,60,45,.5)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(hx+23, gy-48, 5, 0, 7); ctx.fill();
+  ctx.fillStyle='#f8d98a'; ctx.strokeStyle='rgba(90,60,45,.45)'; ctx.lineWidth=3;
+  rr(hx-126, gy-158, 66, 58, 8); ctx.fill(); ctx.stroke();
+  rr(hx+60, gy-158, 66, 58, 8); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='rgba(90,60,45,.28)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(hx-93, gy-158); ctx.lineTo(hx-93, gy-100); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx+93, gy-158); ctx.lineTo(hx+93, gy-100); ctx.stroke();
+  drawWishTreeArt(sx+78, gy+18, 0.92);
+  const sv = (st.servants||[]).slice(0, maxServants());
+  if (sv.length){
+    const gap = 82, startX = hx - (sv.length-1)*gap/2 - 8;
+    sv.forEach((v,i)=>{ drawServantFigure(v.role, startX + i*gap, gy+14, 0.9); });
+  } else {
+    ctx.fillStyle='rgba(255,255,255,.7)'; rr(hx-150, gy-40, 300, 40, 12); ctx.fill();
+    text('مفيش خدم في البيت لسه', hx, gy-20, 19, '#6a5546');
+  }
+  if (st.guest) drawGuestFigure(sx+sw-86, gy+14, 0.9);
+  const nsv = (st.servants||[]).length;
+  fitText('الخدم: '+an(nsv)+' من '+an(maxServants())+' · أجرهم '+fmt(servantsWage())+' في اليوم', W/2, by+534, 19, '#6a5546', 'center', bw-80);
+  const bwd = bw-44, bxx = bx+22;
+  // wish tree row
+  let ry = by+556;
+  ctx.fillStyle='#fdeaf2'; rr(bxx, ry, bwd, 78, 20); ctx.fill();
+  ctx.strokeStyle='rgba(180,110,145,.45)'; ctx.lineWidth=3; ctx.stroke();
+  hit.rows.push({id:'home_wish', x:bxx, y:ry, w:bwd, h:78});
+  text('شجرة الأمنيات', W/2, ry+40, 25, '#8a3f60');
+  // staff row
+  ry = by+644;
+  ctx.fillStyle='#e8f6fb'; rr(bxx, ry, bwd, 78, 20); ctx.fill();
+  ctx.strokeStyle='rgba(60,130,160,.45)'; ctx.lineWidth=3; ctx.stroke();
+  hit.rows.push({id:'home_staff', x:bxx, y:ry, w:bwd, h:78});
+  text('وظّف خدم للبيت', W/2, ry+40, 25, '#2e6a8a');
+  // guest
+  const gy2 = by+738;
+  if (st.guest){
+    ctx.fillStyle='#f3eefc'; rr(bxx, gy2, bwd, 132, 22); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,170,.45)'; ctx.lineWidth=3; ctx.stroke();
+    fitText('على الباب: '+st.guest.name, W/2, gy2+34, 24, '#5a4a88', 'center', bwd-40);
+    const hb = (bwd-36)/2;
+    ctx.fillStyle='#8ecf7a'; rr(bxx+12, gy2+62, hb, 58, 16); ctx.fill();
+    ctx.strokeStyle='#3f7a30'; ctx.lineWidth=3; ctx.stroke();
+    hit.rows.push({id:'home_host', x:bxx+12, y:gy2+62, w:hb, h:58});
+    fitText('استضفه (٢٠٠)', bxx+12+hb/2, gy2+91, 20, '#2c5220', 'center', hb-16);
+    ctx.fillStyle='#f2ddd6'; rr(bxx+24+hb, gy2+62, hb, 58, 16); ctx.fill();
+    ctx.strokeStyle='rgba(150,110,95,.5)'; ctx.lineWidth=3; ctx.stroke();
+    hit.rows.push({id:'home_decline', x:bxx+24+hb, y:gy2+62, w:hb, h:58});
+    fitText('اعتذره', bxx+24+hb+hb/2, gy2+91, 20, '#8a5a4a', 'center', hb-16);
+  } else {
+    text('مفيش ضيف على الباب دلوقتي', W/2, gy2+52, 19, '#8a7566');
+  }
+}
+function drawStaffSheet(){
+  const {bx,bw,by} = drawSheetFrame('خدم البيت', 150, 890);
+  hit.rows.length = 0;
+  const n = (st.servants||[]).length;
+  fitText('عندك '+an(n)+' من '+an(maxServants())+' · أجرهم '+fmt(servantsWage())+' في اليوم', W/2, by+94, 20, '#6a5546', 'center', bw-60);
+  let y = by+120;
+  const stride = 150;
+  ROLES.forEach(r=>{
+    const hired = hasServant(r.id);
+    const cost = r.wage*2;
+    ctx.fillStyle = hired ? '#eaf7ee' : '#fffaf0';
+    rr(bx+16, y, bw-32, 138, 22); ctx.fill();
+    ctx.strokeStyle = hired ? 'rgba(60,120,80,.4)' : 'rgba(120,90,70,.25)';
+    ctx.lineWidth = 3; ctx.stroke();
+    drawServantFigure(r.id, bx+bw-104, y+120, 0.84);
+    text(r.name, bx+bw-176, y+44, 26, '#4a3b32', 'right');
+    fitText(r.eff, bx+bw-176, y+80, 19, '#6a5546', 'right', 258);
+    fitText('أجرها '+fmt(r.wage)+' في اليوم', bx+bw-176, y+110, 18, '#8a7566', 'right', 258);
+    const bwd = 168, bxx = bx+30, bhy = y+42;
+    if (hired){
+      ctx.fillStyle='#f2ddd6'; rr(bxx, bhy, bwd, 58, 16); ctx.fill();
+      ctx.strokeStyle='rgba(150,110,95,.55)'; ctx.lineWidth=3; ctx.stroke();
+      hit.rows.push({id:'fire_'+r.id, x:bxx, y:bhy, w:bwd, h:58});
+      text('استغنى عنها', bxx+bwd/2, bhy+29, 19, '#8a5a4a');
+    } else {
+      const can = st.coins >= cost && n < maxServants();
+      ctx.fillStyle = can ? '#8ecf7a' : '#e6ddd4'; rr(bxx, bhy, bwd, 58, 16); ctx.fill();
+      ctx.strokeStyle = can ? '#3f7a30' : 'rgba(150,130,115,.6)'; ctx.lineWidth=3; ctx.stroke();
+      if (can) hit.rows.push({id:'hire_'+r.id, x:bxx, y:bhy, w:bwd, h:58});
+      text('وظّفها · '+fmt(cost), bxx+bwd/2, bhy+29, 19, can ? '#2c5220' : '#9a8b80');
+    }
+    y += stride;
+  });
+  fitText('الخدم بياخدوا أجرهم كل يوم من دخل البيت. بيت أكبر = خدم أكتر.', W/2, by+772, 18, '#8a7566', 'center', bw-60);
+}
+function drawWishSheet(){
+  const {bx,bw,by} = drawSheetFrame('شجرة الأمنيات', 210, 780);
+  hit.rows.length = 0;
+  drawWishTreeArt(bx+bw/2, by+300, 1.22);
+  const made = (st.wishDay||0) === (st.day||0);
+  fitText('أمنية واحدة كل يوم', W/2, by+96, 20, '#6a5546', 'center', bw-60);
+  const list = [
+    {id:'wish_health', label:'أمنية الصحة', desc:'العيلة كلها سعادة +١٠', cost:400, c1:'#eaf7ee', c2:'#3f7a30'},
+    {id:'wish_baraka', label:'أمنية البركة', desc:'+٩٠٠ كوينز على طول',   cost:300, c1:'#fdf6e3', c2:'#8a6420'},
+    {id:'wish_luck',   label:'أمنية الحظ',   desc:'ألماسة واحدة',        cost:600, c1:'#f3eefc', c2:'#5a4a88'},
+  ];
+  let y = by+338;
+  list.forEach(w=>{
+    ctx.fillStyle=w.c1; rr(bx+16, y, bw-32, 104, 20); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.25)'; ctx.lineWidth=3; ctx.stroke();
+    text(w.label, bx+bw-40, y+36, 24, '#4a3b32', 'right');
+    fitText(w.desc, bx+bw-40, y+70, 19, '#6a5546', 'right', 330);
+    const bwd = 172, bxx = bx+34, bhy = y+24;
+    const can = !made && st.coins >= w.cost;
+    ctx.fillStyle = made ? '#e6ddd4' : (can ? '#f5c85e' : '#eee5dc');
+    rr(bxx, bhy, bwd, 58, 16); ctx.fill();
+    ctx.strokeStyle = made ? 'rgba(150,130,115,.6)' : (can ? '#c9962e' : 'rgba(150,130,115,.6)');
+    ctx.lineWidth=3; ctx.stroke();
+    if (can) hit.rows.push({id:w.id, x:bxx, y:bhy, w:bwd, h:58});
+    text(made ? 'بكرة' : fmt(w.cost)+' ج', bxx+bwd/2, bhy+29, 19, can ? '#7a5a1a' : '#9a8b80');
+    y += 122;
+  });
+  fitText(made ? 'علّقتي أمنية النهاردة · الشجرة مستنياك بكرة' : 'علّقي أمنيتك على الشجرة', W/2, y+34, 19, '#8a7566', 'center', bw-60);
+}
 /* ---------- member sheet ---------- */
 function drawMemberSheet(){
   const m = ui.sel; if (!m) return;
-  const {bx,bw,by} = drawSheetFrame(m.name, 330, 734);
+  const {bx,bw,by} = drawSheetFrame(m.name, 330, 820);
   hit.rows.length = 0;
   const stg = stageOf(m.age);
+  const stat2 = memberStatus(m);
+  if (stat2){
+    ctx.font = 'bold 18px "Segoe UI", Tahoma, Arial, sans-serif';
+    const sw2 = Math.max(84, ctx.measureText(stat2.txt).width + 30);
+    ctx.fillStyle = stat2.c1; rr(bx+22, by+24, sw2, 34, 17); ctx.fill();
+    ctx.strokeStyle = stat2.c2; ctx.lineWidth = 2.5; ctx.stroke();
+    text(stat2.txt, bx+22+sw2/2, by+42, 18, stat2.c3);
+  }
   ctx.fillStyle = frameColor(m); rr(W/2-96, by+80, 192, 192, 24); ctx.fill();
   drawPortrait(m, W/2, by+176, 82, (m._blinkUntil||0)>NOW);
   text(m.name, W/2, by+296, 31, '#4a3b32');
@@ -1581,7 +1950,7 @@ function drawMemberSheet(){
   const sp = m.spouseId ? byId(m.spouseId) : null;
   const kids = kidsOfAll(m).length;
   const widow = isWidow(m);
-  const relTxt = widow ? ((m.gender==='f'?'أرملة ':'أرمل ')+'· الله يرحم '+sp.name+(kids? ' · '+an(kids)+' عيال' : '')) : sp ? ('مع '+sp.name + (kids? ' · '+an(kids)+' عيال' : ' · لسه من غير عيال')) : 'لوحده دلوقتي';
+  const relTxt = widow ? ((m.gender==='f'?'أرملة ':'أرمل ')+'· الله يرحم '+sp.name+(kids? ' · '+an(kids)+' عيال' : '')) : sp ? ('مع '+sp.name + (kids? ' · '+an(kids)+' عيال' : ' · لسه من غير عيال')) : (m.staySingle ? 'مختار يفضل عزاب' : 'لوحده دلوقتي');
   text(relTxt, W/2, by+452, 18, '#b95d78', 'center', 'normal');
   text(describe(m), W/2, by+482, 18, '#8a7566', 'center', 'normal');
   text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+512, 21, '#7a5a1a');
@@ -1599,9 +1968,7 @@ function drawMemberSheet(){
   text('زيّن الكارت', bx+56+halfW+14+halfW/2, by+627, 20, '#7a5a1a');
   hit.rows.push({id:'cust', x:bx+56+halfW+14, y:by+600, w:halfW, h:54});
   if (isAdultish && single){
-    ctx.fillStyle='#f5b8c9'; rr(bx+56, by+666, bw-112, 56, 24); ctx.fill();
-    text('دور على شريك ♥', W/2, by+696, 24, '#7a2e44');
-    hit.rows.push({id:'marry', x:bx+56, y:by+666, w:bw-112, h:56});
+    text(m.staySingle ? 'هيفضل عزاب على طول' : 'لسه أعزب', W/2, by+694, 20, '#8a7566', 'center', 'normal');
   } else if (isAdultish && m.coupleId && babyBlock(m.coupleId)){
     text(babyBlock(m.coupleId), W/2, by+694, 20, '#8a7566', 'center', 'normal');
   } else if (isAdultish && m.coupleId){
@@ -1615,6 +1982,39 @@ function drawMemberSheet(){
   } else {
     text('متجوز ♥', W/2, by+694, 20, '#b95d78', 'center', 'normal');
   }
+  // choices: marry / stay single / die
+  const cy = by+732, cw3 = (bw-112-20)/3, cx0 = bx+56;
+  const canMarry = isAdultish && single;
+  ctx.fillStyle = canMarry ? '#f5b8c9' : '#e6ddd4'; rr(cx0, cy, cw3, 56, 20); ctx.fill();
+  text('يتجوز ♥', cx0+cw3/2, cy+29, 20, canMarry ? '#7a2e44' : '#a89a90');
+  if (canMarry) hit.rows.push({id:'marry', x:cx0, y:cy, w:cw3, h:56});
+  const sx3 = cx0+cw3+10;
+  ctx.fillStyle = m.staySingle ? '#cfe6f5' : '#e8f2fb'; rr(sx3, cy, cw3, 56, 20); ctx.fill();
+  text(m.staySingle ? 'هيفضل عزاب ✓' : 'يفضل عزاب', sx3+cw3/2, cy+29, 19, '#2e6a8a');
+  hit.rows.push({id:'single', x:sx3, y:cy, w:cw3, h:56});
+  const dx3 = sx3+cw3+10;
+  ctx.fillStyle = '#f2ddd6'; rr(dx3, cy, cw3, 56, 20); ctx.fill();
+  text('يموت', dx3+cw3/2, cy+29, 20, '#8a3a3a');
+  hit.rows.push({id:'dieask', x:dx3, y:cy, w:cw3, h:56});
+}
+function drawConfirmSheet(){
+  const cf = ui.confirm; if (!cf){ closeSheet(); return; }
+  const m = byId(cf.mid);
+  const g = drawPopupFrame('متأكدة؟', 410, '#f6d3d3');
+  hit.rows.length = 0;
+  const px = g.px, py = g.py, pw = g.pw;
+  if (m){ const fk = { gender:m.gender, variant:m.variant||'a', age:m.age, sticker:m.sticker||'none', frame:m.frame||0 };
+    ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(px, py+120, 60, 0, 7); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+    drawPortrait(fk, px, py+120, 54, false);
+  }
+  wrapText((m?m.name:'')+' هيموت خلاص ومش هيرجع تاني', px, py+222, 22, '#5a4a3a', pw-90, 32);
+  ctx.fillStyle='#e9a3a3'; rr(px-pw/2+34, py+268, pw-68, 62, 24); ctx.fill();
+  text('أيوه، يموت', px, py+299, 24, '#7a2020');
+  hit.rows.push({id:'dieyes', x:px-pw/2+34, y:py+268, w:pw-68, h:62});
+  ctx.fillStyle='#a9dfc0'; rr(px-pw/2+34, py+340, pw-68, 62, 24); ctx.fill();
+  text('لأ، سيبيه', px, py+371, 24, '#2e5a40');
+  hit.rows.push({id:'dieno', x:px-pw/2+34, y:py+340, w:pw-68, h:62});
 }
 
 /* ---------- partner sheet ---------- */
@@ -1998,7 +2398,7 @@ function drawResultSheet(){
   wrapText(r.line, px, py+277, 22, '#5a4a3a', pw-110, 31);
   if (r.sub) text(r.sub, px, py+352, 19, '#7a5a1a');
   ctx.fillStyle='#f5a24a'; rr(px-190, py+h-88, 380, 66, 26); ctx.fill();
-  text('تمام', px, py+h-55, 27, '#fff8ee');
+  text(r.next==='baby' ? 'سمّي البيبي' : 'تمام', px, py+h-55, 27, '#fff8ee');
   hit.rows.push({id:'res_ok', x:px-190, y:py+h-88, w:380, h:66});
 }
 
@@ -2164,6 +2564,8 @@ function handleTap(x,y){
     if (y < 300 || y > 1215) closeSheet();
     return;
   }
+  if (hit.home && near(x,y,hit.home,6)){ openSheet('home'); return; }
+  if (hit.staffBtn && near(x,y,hit.staffBtn,6)){ openSheet('staff'); return; }
   if (hit.gift && near(x,y,hit.gift,6)){ claimDaily(); return; }
   if (hit.treasure && near(x,y,hit.treasure,6)){ openSheet('treasure'); return; }
   if (hit.legacy && near(x,y,hit.legacy,6)){ openSheet('departed'); return; }
@@ -2185,6 +2587,13 @@ function handleTap(x,y){
   }
 }
 function doRow(id, x, y){
+  if (id==='home_wish'){ openSheet('wish'); return; }
+  if (id==='home_staff'){ openSheet('staff'); return; }
+  if (id==='home_host'){ hostGuest(); return; }
+  if (id==='home_decline'){ declineGuest(); return; }
+  if (id.indexOf('hire_')===0){ hireServant(id.slice(5)); return; }
+  if (id.indexOf('fire_')===0){ fireServant(id.slice(5)); return; }
+  if (id.indexOf('wish_')===0){ makeWish(id.slice(5)); return; }
   if (ui.sel && ui.sel.dead && ['lv','job','marry','baby','tr_skill','tr_love','cust'].includes(id)) return;
   const m = ui.sel;
   if (id==='lv' && m){ levelUp(m); return; }
@@ -2219,6 +2628,10 @@ function doRow(id, x, y){
   if (id==='decskip'){ closeSheet(); return; }
   if (id==='cust' && m){ openSheet('custom'); return; }
   if (id==='marry' && m){ openPartner(m); return; }
+  if (id==='single' && m){ m.staySingle = !m.staySingle; sfx('pop'); save(); return; }
+  if (id==='dieask' && m){ ui.confirm = {mid:m.id}; openSheet('confirm'); return; }
+  if (id==='dieno'){ ui.confirm = null; openSheet('member'); return; }
+  if (id==='dieyes'){ const mm = byId(ui.confirm && ui.confirm.mid); ui.confirm = null; if (mm && !mm.dead){ die(mm); ui.sel = mm; openSheet('member'); } else closeSheet(); return; }
   if (id==='baby' && m && m.coupleId){ openBaby(m.coupleId); return; }
   if (id.indexOf('pick')===0 && m){ const i = +id.slice(4); if (ui.cands && ui.cands[i]) marry(m, ui.cands[i]); return; }
   if (id.indexOf('name')===0 && id!=='nameX'){ const i = +id.slice(4); if (ui.nameCands && ui.nameCands[i]) confirmBaby(ui.nameCands[i]); return; }
@@ -2265,6 +2678,10 @@ function draw(){
   else if (ui.sheet==='set') drawSetSheet();
   else if (ui.sheet==='departed') drawDepartedSheet();
   else if (ui.sheet==='treasure') drawTreasureSheet();
+  else if (ui.sheet==='home') drawHomeSheet();
+  else if (ui.sheet==='confirm') drawConfirmSheet();
+  else if (ui.sheet==='staff') drawStaffSheet();
+  else if (ui.sheet==='wish') drawWishSheet();
   else if (ui.sheet==='reset') drawResetSheet();
   else if (ui.sheet==='decide') drawDecideSheet();
   else if (ui.sheet==='result') drawResultSheet();
@@ -2381,7 +2798,7 @@ function start(){
     totalRate, wealth, save, toast, clearFx, maxGen, stageOf, portraitKey,
     set coins(v){ st.coins = v; }, set gems(v){ st.gems = v; }, set crowns(v){ st.crowns = v; },
     addMember, byId, momentOf, pickMoment, villageHappy, draw,
-    staffOf, fixNames, repair: ()=>{ st.members.forEach(m=>{ if(m.dead) return; if(!m.lifespan||m.lifespan<m.age) m.lifespan = m.age>=88 ? m.age : Math.max(rollLifespan(m.age), m.age+2); }); }, die, checkDeaths, alive, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, get moment(){ return moments; },
+    staffOf, fixNames, repair: ()=>{ st.members.forEach(m=>{ if(m.dead) return; if(!m.lifespan||m.lifespan<m.age) m.lifespan = m.age>=88 ? m.age : Math.max(rollLifespan(m.age), m.age+2); }); }, die, checkDeaths, alive, hireCost, staffBonus, hireWorker, setManager, eligibleManagers, managerFits, ROLES, hireServant, fireServant, makeWish, hostGuest, declineGuest, maxServants, servantsWage, hasServant, get moment(){ return moments; },
   };
   fitCanvas();
   window.addEventListener('resize', fitCanvas);
