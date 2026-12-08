@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.15.0';
+const GAME_VER = '1.15.1';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -2358,7 +2358,9 @@ function fitCanvas(){
   cv.style.height = Math.round(H*s)+'px';
 }
 function start(){
-  load(); setTimeout(()=>{ try{ checkDeaths(); checkDecisions(); }catch(e){} }, 1500);
+  load();
+  try{ checkTreasures(true); }catch(e){}
+  setTimeout(()=>{ try{ checkDeaths(); checkDecisions(); }catch(e){} }, 1500);
   setTimeout(()=>{ try{ if (!ui.sheet && (st.pending||[]).length){ ui.decId = st.pending[0]; ui.sheetAnim = 0; openSheet('decide'); } }catch(e){} }, 2600);
   const away = clamp((Date.now()-(st.lastTs||Date.now()))/1000, 0, 8*3600);
   if (away > 60){
