@@ -1,6 +1,6 @@
 'use strict';
 /* عيلة القمر v1.5.1 - generations, ageing, decisions, wealth, village. Original game, original art. */
-const GAME_VER = '1.18.0';
+const GAME_VER = '1.19.0';
 const W = 720, H = 1280;
 const cv = document.getElementById('g');
 const ctx = cv.getContext('2d');
@@ -400,8 +400,8 @@ function clearFx(){ parts.length = 0; toasts.length = 0; }
 
 /* ---------- layout ---------- */
 const GEN_MARGIN = 116;
-const TREE_TOP = 252, TREE_BOTTOM = 1058, ROW_GAP = 26;
-const AREA = { x:16, y:246, w:W-32, h:1058-246 };
+const TREE_TOP = 196, TREE_BOTTOM = 1058, ROW_GAP = 26;
+const AREA = { x:16, y:184, w:W-32, h:1058-184 };
 const view = { s:1, ox:0, oy:0 };
 const cam = { k:1, dx:0, dy:0 };
 const CARD = [{w:152,h:182},{w:136,h:164},{w:122,h:148},{w:110,h:134},{w:100,h:122}];
@@ -1116,10 +1116,9 @@ function rr(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,
 const TSZ = s2 => Math.round(s2 >= 18 ? s2*1.12 : s2*1.04);
 function text(s,x,y,size,color,align,weight){ size = TSZ(size); ctx.direction='rtl'; ctx.fillStyle=color||'#4a3b32'; ctx.font=(weight||'bold')+' '+size+'px "Segoe UI", Tahoma, Arial, sans-serif'; ctx.textAlign=align||'center'; ctx.textBaseline='middle'; ctx.fillText(s,x,y); }
 function fitText(s,x,y,size,color,align,maxW){
-  size = TSZ(size);
   let sz = size;
-  ctx.font = 'bold '+sz+'px "Segoe UI", Tahoma, Arial, sans-serif';
-  while (sz > 13 && ctx.measureText(s).width > maxW){ sz--; ctx.font = 'bold '+sz+'px "Segoe UI", Tahoma, Arial, sans-serif'; }
+  ctx.font = 'bold '+TSZ(sz)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+  while (sz > 13 && ctx.measureText(s).width > maxW){ sz--; ctx.font = 'bold '+TSZ(sz)+'px "Segoe UI", Tahoma, Arial, sans-serif'; }
   text(s,x,y,sz,color,align);
 }
 function coinIcon(x,y,r){ ctx.fillStyle='#f5c85e'; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.strokeStyle='#c9962e'; ctx.lineWidth=2.5; ctx.stroke(); text('ج',x,y+1,r*1.05,'#8a6420'); }
@@ -1289,8 +1288,8 @@ function drawVillageBand(){
 
 /* ---------- tree ---------- */
 function drawTreePanel(){
-  ctx.fillStyle = 'rgba(255,252,244,.34)';
-  rr(14, 236, W-28, 830, 30); ctx.fill();
+  ctx.fillStyle = 'rgba(255,252,244,.22)';
+  rr(14, 178, W-28, 884, 30); ctx.fill();
 }
 function drawConnectors(){
   ctx.lineWidth=5; ctx.lineCap='round';
@@ -1372,23 +1371,22 @@ function drawCard(m, i){
   ctx.fillStyle = fc; rr(-w/2,-h/2,w,h,Math.max(12, w*0.16)); ctx.fill();
   const dens = density();
   if (dens>=1){ drawCompactBody(m, w, h); ctx.restore(); hit.cards.push({ id:m.id, x:p.x, y, w, h }); return; }
-  ctx.strokeStyle='rgba(90,60,50,.42)'; ctx.lineWidth=3.5; ctx.stroke();
-  if (dens===0){ ctx.fillStyle='rgba(255,255,255,.6)'; rr(-w/2+6,-h/2+6,w-12,h-12,Math.max(9,w*0.13)); ctx.fill(); }
+  ctx.strokeStyle='rgba(90,60,50,.24)'; ctx.lineWidth=2.4; ctx.stroke();
   const blink = (m._blinkUntil||0) > NOW;
   const nameSize = clamp(Math.round(w*0.185), 15, 26);
   const ageSize = clamp(Math.round(w*0.145), 12, 19);
   const lvH = w*0.21;
   drawPortrait(m, 0, -h*0.26, w*0.27, blink);
-  const plateH = nameSize + ageSize + 10;
+  const plateH = nameSize + ageSize + 16;
   const plateY = h/2 - (lvH*0.9 + 8) - 12 - plateH;
   const ageTxt = an(m.age)+' سنة'+statusSuffix(m);
-  ctx.font = 'bold '+nameSize+'px "Segoe UI", Tahoma, Arial, sans-serif';
+  ctx.font = 'bold '+TSZ(nameSize)+'px "Segoe UI", Tahoma, Arial, sans-serif';
   const nameW = ctx.measureText(m.name).width;
-  ctx.font = ageSize+'px "Segoe UI", Tahoma, Arial, sans-serif';
-  const plateW = Math.min(w-12, Math.max(nameW, ctx.measureText(ageTxt).width) + 22);
+  ctx.font = TSZ(ageSize)+'px "Segoe UI", Tahoma, Arial, sans-serif';
+  const plateW = Math.min(w-10, Math.max(nameW, ctx.measureText(ageTxt).width) + 24);
   ctx.fillStyle='rgba(255,255,255,.9)'; rr(-plateW/2, plateY, plateW, plateH, plateH*0.34); ctx.fill();
   text(m.name, 0, plateY + 4 + nameSize/2, nameSize, '#4a3b32');
-  fitText(ageTxt, 0, plateY + nameSize + 3 + ageSize/2, ageSize, '#8a7566', 'center', plateW-12);
+  fitText(ageTxt, 0, plateY + nameSize + 6 + ageSize/2, ageSize, '#8a7566', 'center', plateW-14);
   const lvTxt = an(m.lv);
   ctx.font = 'bold '+Math.round(ageSize*1.05)+'px "Segoe UI", Tahoma, Arial, sans-serif';
   const lvW = Math.max(w*0.24, ctx.measureText(lvTxt).width + 16);
@@ -1416,13 +1414,9 @@ function drawCard(m, i){
   }
   if (dens<2 && m.job && JOBS[m.job] && !m.dead){
     const jn = JOBS[m.job].name;
-    ctx.font = 'bold '+Math.round(ageSize*0.9)+'px "Segoe UI", Tahoma, Arial, sans-serif';
-    const jw = Math.min(w*0.62, ctx.measureText(jn).width + 16);
     const jy = h/2 - lvH*0.86 - 14;
-    ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(-w/2+10, jy, jw, lvH*0.8, lvH*0.4); ctx.fill();
-    text(jn, -w/2+10+jw/2, jy+lvH*0.4, Math.round(ageSize*0.9), '#5a4a3a');
+    fitText(jn, -w/2+12, jy+lvH*0.4, Math.round(ageSize*0.88), '#7a6552', 'left', w*0.58);
   }
-  if (dens===0 && !m.dead){ const hk = Math.max(4.5, w*0.036); happyHearts(w/2 - 8 - (2*(hk*2.6) + hk), h/2 - lvH*0.68, m.happy, hk); }
   if (m.dead){
     ctx.fillStyle='rgba(120,120,130,.58)'; rr(-w/2,-h/2,w,h,Math.max(12, w*0.16)); ctx.fill();
     const dn = 'رحمه الله';
@@ -1467,87 +1461,58 @@ function drawTree(){
 
 /* ---------- hud ---------- */
 function drawHud(){
-  hit.tabs.length = 0; hit.gift = null; hit.legacy = null; hit.dec = null; hit.home = null; hit.staffBtn = null;
+  hit.tabs.length = 0; hit.gift = null; hit.legacy = null; hit.dec = null; hit.home = null; hit.staffBtn = null; hit.treasure = null;
   // top bar
-  ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,12,W-36,78,34); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.28)'; ctx.lineWidth=2.5; ctx.stroke();
-  coinIcon(672,51,19); fitText((st.coins<0?'−':'')+fmt(Math.abs(st.coins)), 646, 51, 26, st.coins<0?'#c0392b':'#7a5a1a', 'right', 102);
-  if (st.coins < 0) text('دين', 596, 78, 15, '#c0392b', 'right', 'normal');
-  gemIcon(548,51,17); fitText(an(st.gems), 524, 51, 26, '#2e6a8a', 'right', 104);
-  crownIcon(428,51,15); fitText(an(st.crowns), 402, 51, 26, '#8a6420', 'right', 158);
-  ctx.fillStyle='#cdb8ec'; rr(34,24,196,54,26); ctx.fill();
-  text('لفل '+an(playerLv()), 132, 42, 22, '#4a3a78');
+  ctx.fillStyle='rgba(255,252,244,.95)'; rr(18,12,W-36,76,34); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.18)'; ctx.lineWidth=2.5; ctx.stroke();
+  coinIcon(672,50,19); fitText((st.coins<0?'−':'')+fmt(Math.abs(st.coins)), 646, 50, 26, st.coins<0?'#c0392b':'#7a5a1a', 'right', 102);
+  if (st.coins < 0) text('دين', 596, 76, 15, '#c0392b', 'right', 'normal');
+  gemIcon(548,50,17); fitText(an(st.gems), 524, 50, 26, '#2e6a8a', 'right', 104);
+  crownIcon(428,50,15); fitText(an(st.crowns), 402, 50, 26, '#8a6420', 'right', 158);
+  ctx.fillStyle='#e9e0f8'; rr(34,22,196,56,26); ctx.fill();
+  text('لفل '+an(playerLv()), 132, 41, 22, '#4a3a78');
   text(playerTitle(), 132, 64, 18, '#5a4a88', 'center', 'normal');
-  // wealth bar
-  ctx.fillStyle='rgba(255,252,244,.94)'; rr(18,96,W-36,66,30); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=2.5; ctx.stroke();
-  text('ثروة العيلة', 686, 114, 18, '#8a7566', 'right', 'normal');
-  fitText(fmt(wealth()), 686, 140, 30, '#7a5a1a', 'right', 400);
+  // wealth strip: money and income on the right, one line of guidance on the left
   const inc = totalRate();
-  ctx.fillStyle = inc < 0 ? '#f6c9c9' : '#a9dfc0'; rr(34,108,190,42,21); ctx.fill();
-  fitText((inc<0?'−':'+')+fmt(Math.abs(inc))+' / ث', 129, 129, 22, inc < 0 ? '#9c2f2f' : '#2e5a40', 'center', 168);
-  // goal ribbon
-  const goal = nextGoal();
   const upk = upkeepDaily();
-  if (st.coins < 0){
-    ctx.fillStyle='#f6c9c9'; rr(18,168,W-36,52,26); ctx.fill();
-    ctx.strokeStyle='rgba(190,60,60,.4)'; ctx.lineWidth=2.5; ctx.stroke();
-    fitText('العيلة في دين '+fmt(-st.coins)+' · باقي '+an(Math.max(0,3-(st.debtDays||0)))+' يوم', W/2, 194, 21, '#9c2f2f', 'center', 620);
-  } else if (inc < 0){
-    ctx.fillStyle='#fbe6bd'; rr(18,168,W-36,52,26); ctx.fill();
-    ctx.strokeStyle='rgba(180,130,40,.4)'; ctx.lineWidth=2.5; ctx.stroke();
-    fitText('العيلة بتخسر '+fmt(Math.abs(inc))+' / ث لحد ما الولاد يكبروا ويشتغلوا', W/2, 194, 20, '#8a5f1a', 'center', 620);
-  } else if (st.coins < upk*1.5){
-    ctx.fillStyle='#fbe6bd'; rr(18,168,W-36,52,26); ctx.fill();
-    ctx.strokeStyle='rgba(180,130,40,.4)'; ctx.lineWidth=2.5; ctx.stroke();
-    fitText('مصاريف البيت النهاردة '+fmt(upk)+' · معاك '+fmt(st.coins), W/2, 194, 21, '#8a5f1a', 'center', 620);
-  } else {
-  ctx.fillStyle='rgba(255,252,244,.9)'; rr(18,168,W-36,52,26); ctx.fill();
-  if (goal){
-    const p = clamp(st.coins/goal.price,0,1);
-    ctx.fillStyle='#ef7d9b'; rr(26,176,(W-52)*p,36,18); ctx.fill();
-    fitText('بنجمع لـ: '+goal.label+' ('+fmt(goal.price)+')', W/2, 194, 21, p>0.55?'#fff':'#7a5a4a', 'center', 620);
-  } else text('العيلة وصلت لأعلى حاجة!', W/2, 194, 21, '#7a5a4a');
-  }
-  // gift button
-  const gx=676, gy=262;
-  hit.gift = {x:gx, y:gy, r:34};
-  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(gx,gy,34,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
-  ctx.fillStyle='#8ed7f5'; rr(gx-15,gy-2,30,20,5); ctx.fill();
-  ctx.fillStyle='#5aa8cf'; rr(gx-19,gy-12,38,11,5); ctx.fill();
-  ctx.strokeStyle='#3f88ad'; ctx.lineWidth=2.5; ctx.strokeRect(gx-15,gy-2,30,20);
-  // family legacy book button
-  const lx=676, ly=352;
-  const dx2=676, dy2=442; hit.dec = {x:dx2, y:dy2, r:34};
-  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(dx2,dy2,34,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
-  ctx.fillStyle='#f5dfa8'; rr(dx2-16,dy2-18,32,32,6); ctx.fill();
-  ctx.strokeStyle='#b08a30'; ctx.lineWidth=2.5; ctx.strokeRect(dx2-16,dy2-18,32,32);
-  ctx.fillStyle='#b08a30'; ctx.fillRect(dx2-9,dy2-9,18,3); ctx.fillRect(dx2-9,dy2-2,18,3); ctx.fillRect(dx2-9,dy2+5,12,3);
-  text('قرار', dx2, dy2+26, 13, '#7a5a1a');
-  const np = (st.pending||[]).length;
-  if (np){ ctx.fillStyle='#e0506a'; ctx.beginPath(); ctx.arc(dx2+24,dy2-24,13,0,7); ctx.fill(); text(an(np), dx2+24, dy2-23, 15, '#fff'); }
-  const tx3=676, ty3=532;
-  hit.treasure = {x:tx3, y:ty3, r:34};
-  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(tx3,ty3,34,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
-  ctx.fillStyle='#c9952c'; rr(tx3-20,ty3-12,40,26,6); ctx.fill();
-  ctx.fillStyle='#f5c85e'; rr(tx3-20,ty3-20,40,12,6); ctx.fill();
-  ctx.strokeStyle='#8a5f1a'; ctx.lineWidth=2.5; ctx.strokeRect(tx3-20,ty3-12,40,26);
-  text('الكنز', tx3, ty3+25, 13, '#8a5f1a');
+  const goal = nextGoal();
+  const broke = st.coins < 0;
+  ctx.fillStyle = broke ? '#fbf0ec' : 'rgba(255,252,244,.95)'; rr(18,94,W-36,78,32); ctx.fill();
+  ctx.strokeStyle = broke ? 'rgba(180,90,70,.3)' : 'rgba(120,90,70,.18)'; ctx.lineWidth=2.5; ctx.stroke();
+  text('ثروة العيلة', 686, 116, 18, '#9a8577', 'right', 'normal');
+  fitText(fmt(wealth()), 686, 147, 30, '#7a5a1a', 'right', 420);
+  ctx.fillStyle = inc < 0 ? '#f8dede' : '#dcefe2'; rr(34,112,186,42,21); ctx.fill();
+  fitText((inc<0?'−':'+')+fmt(Math.abs(inc))+' / ث', 127, 133, 22, inc < 0 ? '#9c2f2f' : '#37674a', 'center', 164);
+  let note = goal ? ['بنجمع لـ '+goal.label, '#9a8577'] : ['العيلة وصلت لأعلى حاجة', '#9a8577'];
+  if (st.coins < 0) note = ['في دين '+fmt(-st.coins)+' · باقي '+an(Math.max(0,3-(st.debtDays||0)))+' يوم', '#b8452f'];
+  else if (inc < 0) note = ['بتخسر '+fmt(Math.abs(inc))+' / ث لحد ما الولاد يشتغلوا', '#a0641a'];
+  else if (st.coins < upk*1.5) note = ['مصاريف البيت النهاردة '+fmt(upk), '#a0641a'];
+  fitText(note[0], 236, 133, 17, note[1], 'left', 330);
+  // edge buttons: only two stay, the rest show up when they have something for you
+  const lx=676, ly=262;
   hit.legacy = {x:lx, y:ly, r:34};
-  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(lx,ly,34,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
-  ctx.fillStyle='#cdb8ec'; rr(lx-17,ly-17,34,28,4); ctx.fill();
-  ctx.strokeStyle='#6a56a0'; ctx.lineWidth=2.5; ctx.strokeRect(lx-17,ly-17,34,28);
+  ctx.fillStyle='rgba(255,252,244,.94)'; ctx.beginPath(); ctx.arc(lx,ly,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.26)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#ded3f0'; rr(lx-17,ly-17,34,28,4); ctx.fill();
+  ctx.strokeStyle='#7a66a8'; ctx.lineWidth=2.5; ctx.strokeRect(lx-17,ly-17,34,28);
   ctx.beginPath(); ctx.moveTo(lx,ly-17); ctx.lineTo(lx,ly+11); ctx.stroke();
   text('الإرث', lx, ly+25, 13, '#5a4a88');
+  const np = (st.pending||[]).length;
+  if (np){
+    const dx2=676, dy2=352; hit.dec = {x:dx2, y:dy2, r:34};
+    ctx.fillStyle='rgba(255,252,244,.94)'; ctx.beginPath(); ctx.arc(dx2,dy2,34,0,7); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.26)'; ctx.lineWidth=3; ctx.stroke();
+    ctx.fillStyle='#f7e6c4'; rr(dx2-16,dy2-18,32,32,6); ctx.fill();
+    ctx.strokeStyle='#b08a30'; ctx.lineWidth=2.5; ctx.strokeRect(dx2-16,dy2-18,32,32);
+    ctx.fillStyle='#b08a30'; ctx.fillRect(dx2-9,dy2-9,18,3); ctx.fillRect(dx2-9,dy2-2,18,3); ctx.fillRect(dx2-9,dy2+5,12,3);
+    text('قرار', dx2, dy2+26, 13, '#7a5a1a');
+    ctx.fillStyle='#e0506a'; ctx.beginPath(); ctx.arc(dx2+24,dy2-24,13,0,7); ctx.fill(); text(an(np), dx2+24, dy2-23, 15, '#fff');
+  }
   // home / house button (left edge)
   const hx2=44, hy2=262;
   hit.home = {x:hx2, y:hy2, r:34};
-  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(hx2,hy2,34,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='rgba(255,252,244,.94)'; ctx.beginPath(); ctx.arc(hx2,hy2,34,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.26)'; ctx.lineWidth=3; ctx.stroke();
   ctx.fillStyle='#f7ecdc'; rr(hx2-20,hy2-6,40,26,5); ctx.fill();
   ctx.strokeStyle='rgba(90,60,45,.55)'; ctx.lineWidth=2.5; ctx.stroke();
   ctx.fillStyle='#cf8f6d'; ctx.beginPath();
@@ -1555,24 +1520,17 @@ function drawHud(){
   ctx.fillStyle='#b06a1e'; rr(hx2-6,hy2+6,12,14,2); ctx.fill();
   text('البيت', hx2, hy2+25, 13, '#7a5a4a');
   if (st.guest){ ctx.fillStyle='#e0506a'; ctx.beginPath(); ctx.arc(hx2+24,hy2-24,13,0,7); ctx.fill(); text('!', hx2+24, hy2-23, 16, '#fff'); }
-  // hire staff button (left edge)
-  const sx2=44, sy2=352;
-  hit.staffBtn = {x:sx2, y:sy2, r:34};
-  ctx.fillStyle='rgba(255,252,244,.96)'; ctx.beginPath(); ctx.arc(sx2,sy2,34,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.35)'; ctx.lineWidth=3; ctx.stroke();
-  ctx.fillStyle='#8ed7f5'; rr(sx2-17,sy2-4,34,22,6); ctx.fill();
-  ctx.strokeStyle='#3f88ad'; ctx.lineWidth=2.5; ctx.stroke();
-  ctx.fillStyle='#fffaf0'; rr(sx2-9,sy2+2,18,14,4); ctx.fill();
-  ctx.fillStyle='#f7d9c4'; ctx.beginPath(); ctx.arc(sx2,sy2-18,12,0,7); ctx.fill();
-  ctx.strokeStyle='rgba(120,80,60,.5)'; ctx.lineWidth=2; ctx.stroke();
-  ctx.fillStyle='#5a4030'; ctx.beginPath(); ctx.arc(sx2,sy2-21,12,Math.PI*1.02,Math.PI*1.98); ctx.fill();
-  text('خدم', sx2, sy2+25, 13, '#3f88ad');
-  const nsv = (st.servants||[]).length;
-  if (nsv){ ctx.fillStyle='#5aa8cf'; ctx.beginPath(); ctx.arc(sx2+24,sy2-24,13,0,7); ctx.fill(); text(an(nsv), sx2+24, sy2-23, 15, '#fff'); }
+  // daily gift only while it is still waiting for you
   const today = new Date().toDateString();
   if (!(st.daily.date===today && st.daily.claimed)){
-    ctx.fillStyle='#e04848'; ctx.beginPath(); ctx.arc(gx+22,gy-22,12,0,7); ctx.fill();
-    text('!', gx+22, gy-21, 20, '#fff'); }
+    const gx=44, gy=352; hit.gift = {x:gx, y:gy, r:34};
+    ctx.fillStyle='rgba(255,252,244,.94)'; ctx.beginPath(); ctx.arc(gx,gy,34,0,7); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,70,.26)'; ctx.lineWidth=3; ctx.stroke();
+    ctx.fillStyle='#bfe4f3'; rr(gx-15,gy-2,30,20,5); ctx.fill();
+    ctx.fillStyle='#8ecbe4'; rr(gx-19,gy-12,38,11,5); ctx.fill();
+    ctx.strokeStyle='#5a9ab8'; ctx.lineWidth=2.5; ctx.strokeRect(gx-15,gy-2,30,20);
+    text('هدية', gx, gy+25, 13, '#3f88ad');
+  }
   // bottom tabs
   const tabs = [
     {id:'tree', label:'العيلة'},
@@ -1581,14 +1539,14 @@ function drawHud(){
     {id:'story', label:'القصة'},
     {id:'set',  label:'إعدادات'},
   ];
-  ctx.fillStyle='rgba(255,252,244,.96)'; rr(14,1180,W-28,86,30); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.25)'; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle='rgba(255,252,244,.92)'; rr(14,1180,W-28,86,30); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.18)'; ctx.lineWidth=2.5; ctx.stroke();
   tabs.forEach((t,i)=>{
     const tw = (W-28)/tabs.length;
     const cx = 14 + tw*i + tw/2, cy = 1218;
     const active = ui.tab===t.id;
-    if (active){ ctx.fillStyle='rgba(191,232,216,.85)'; rr(cx-tw/2+10, 1190, tw-20, 66, 22); ctx.fill(); }
-    ctx.strokeStyle = active ? '#3f6a58' : '#8a7566'; ctx.lineWidth = 3.2;
+    if (active){ ctx.fillStyle='rgba(191,232,216,.55)'; rr(cx-tw/2+12, 1192, tw-24, 62, 21); ctx.fill(); }
+    ctx.strokeStyle = active ? '#3f6a58' : '#8a7566'; ctx.lineWidth = 2.8;
     if (t.id==='village'){ ctx.beginPath(); ctx.moveTo(cx-14,cy+2); ctx.lineTo(cx,cy-12); ctx.lineTo(cx+14,cy+2); ctx.stroke();
       ctx.beginPath(); ctx.rect(cx-10,cy+2,20,12); ctx.stroke(); }
     else if (t.id==='tree'){ ctx.beginPath(); ctx.arc(cx,cy-14,8,0,7); ctx.stroke();
@@ -1600,10 +1558,10 @@ function drawHud(){
       ctx.beginPath(); ctx.moveTo(cx,cy-12); ctx.quadraticCurveTo(cx+14,cy-14,cx+14,cy-2); ctx.stroke(); }
     else { ctx.beginPath(); ctx.arc(cx,cy,10,0,7); ctx.stroke();
       for(let g=0;g<8;g++){ const ga=g*Math.PI/4; ctx.beginPath(); ctx.moveTo(cx+Math.cos(ga)*10,cy+Math.sin(ga)*10); ctx.lineTo(cx+Math.cos(ga)*15,cy+Math.sin(ga)*15); ctx.stroke(); } }
-    text(t.label, cx, cy+32, 17, active?'#3f6a58':'#6a5546', 'center', active?'bold':'normal');
+    text(t.label, cx, cy+32, 17, active?'#3f6a58':'#7a6552', 'center', active?'bold':'normal');
     hit.tabs.push({id:t.id, x:cx, y:cy, w:tw});
   });
-  if (storyReady()){ ctx.fillStyle='#e04848'; ctx.beginPath(); ctx.arc(14+(W-28)*0.75+34, 1198, 9,0,7); ctx.fill(); }
+  if (storyReady()){ ctx.fillStyle='#e07a8c'; ctx.beginPath(); ctx.arc(14+(W-28)*0.75+34, 1200, 7,0,7); ctx.fill(); }
 }
 
 /* ---------- particles ---------- */
@@ -1647,7 +1605,7 @@ function drawPopupFrame(title, h, ribbon){
   const pw = 620, px = W/2, py = 636 - h/2 + (1-e)*30;
   ctx.fillStyle='rgba(90,60,40,.16)'; rr(px-pw/2+4, py+14, pw, h, 38); ctx.fill();
   ctx.fillStyle='#fff8ee'; rr(px-pw/2, py, pw, h, 38); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.4)'; ctx.lineWidth=4; ctx.stroke();
+  ctx.strokeStyle='rgba(120,90,70,.26)'; ctx.lineWidth=4; ctx.stroke();
   const rw = 330, rh = 62;
   ctx.fillStyle = ribbon || '#f7c9d8'; rr(px-rw/2, py-rh/2, rw, rh, 24); ctx.fill();
   ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=4; ctx.stroke();
@@ -1667,11 +1625,11 @@ function drawSheetFrame(title, sy, sh, quiet){
   const bx=28, bw=W-56;
   const by = H - (H-sy)*ease;
   ctx.fillStyle='#fff8ee'; rr(bx,by,bw,sh,34); ctx.fill();
-  ctx.strokeStyle='rgba(120,90,70,.32)'; ctx.lineWidth=4; ctx.stroke();
-  ctx.fillStyle='#bfe8d8'; rr(bx+10,by+10,bw-20,62,26); ctx.fill();
+  ctx.strokeStyle='rgba(120,90,70,.22)'; ctx.lineWidth=4; ctx.stroke();
+  ctx.fillStyle='#d3ece1'; rr(bx+10,by+10,bw-20,62,26); ctx.fill();
   text(title, W/2, by+42, 30, '#3f6a58');
   if (!quiet){
-    ctx.fillStyle='#f5b8c9'; ctx.beginPath(); ctx.arc(bx+bw-26,by-20,25,0,7); ctx.fill();
+    ctx.fillStyle='#f2cdd8'; ctx.beginPath(); ctx.arc(bx+bw-26,by-20,25,0,7); ctx.fill();
     ctx.strokeStyle='#b95d78'; ctx.lineWidth=3; ctx.stroke();
     text('×', bx+bw-26, by-19, 32, '#7a2e44');
     hit.close = {x:bx+bw-26, y:by-20, r:30};
@@ -1833,7 +1791,7 @@ function drawWishTreeArt(x, y, k){
   }
 }
 function drawHomeSheet(){
-  const {bx,bw,by} = drawSheetFrame('البيت', 118, 926);
+  const {bx,bw,by} = drawSheetFrame('البيت', 220, 812);
   hit.rows.length = 0;
   const sx = bx+14, sw = bw-28;
   ctx.fillStyle='#d8eef9'; rr(sx, by+80, sw, 420, 26); ctx.fill();
@@ -1871,35 +1829,33 @@ function drawHomeSheet(){
     : ('مفيش خدم لسه · البيت ده بياخد '+an(maxServants()));
   fitText(statusTxt, W/2, by+534, 19, '#6a5546', 'center', bw-80);
   const bwd = bw-44, bxx = bx+22;
-  // wish tree row
-  let ry = by+556;
-  ctx.fillStyle='#fdeaf2'; rr(bxx, ry, bwd, 78, 20); ctx.fill();
-  ctx.strokeStyle='rgba(180,110,145,.45)'; ctx.lineWidth=3; ctx.stroke();
-  hit.rows.push({id:'home_wish', x:bxx, y:ry, w:bwd, h:78});
-  text('شجرة الأمنيات', W/2, ry+40, 25, '#8a3f60');
-  // staff row
-  ry = by+644;
-  ctx.fillStyle='#e8f6fb'; rr(bxx, ry, bwd, 78, 20); ctx.fill();
-  ctx.strokeStyle='rgba(60,130,160,.45)'; ctx.lineWidth=3; ctx.stroke();
-  hit.rows.push({id:'home_staff', x:bxx, y:ry, w:bwd, h:78});
-  text('وظّف خدم للبيت', W/2, ry+40, 25, '#2e6a8a');
+  // two quiet shortcuts, side by side, so the guest is the one loud thing
+  const ry = by+556, hw2 = (bwd-16)/2;
+  ctx.fillStyle='#fdeaf2'; rr(bxx+hw2+16, ry, hw2, 74, 20); ctx.fill();
+  ctx.strokeStyle='rgba(180,110,145,.3)'; ctx.lineWidth=2.5; ctx.stroke();
+  hit.rows.push({id:'home_wish', x:bxx+hw2+16, y:ry, w:hw2, h:74});
+  fitText('شجرة الأمنيات', bxx+hw2+16+hw2/2, ry+37, 22, '#8a3f60', 'center', hw2-18);
+  ctx.fillStyle='#eaf5fa'; rr(bxx, ry, hw2, 74, 20); ctx.fill();
+  ctx.strokeStyle='rgba(60,130,160,.28)'; ctx.lineWidth=2.5; ctx.stroke();
+  hit.rows.push({id:'home_staff', x:bxx, y:ry, w:hw2, h:74});
+  fitText('خدم البيت', bxx+hw2/2, ry+37, 22, '#2e6a8a', 'center', hw2-18);
   // guest
-  const gy2 = by+738;
+  const gy2 = by+646;
   if (st.guest){
-    ctx.fillStyle='#f3eefc'; rr(bxx, gy2, bwd, 132, 22); ctx.fill();
-    ctx.strokeStyle='rgba(120,90,170,.45)'; ctx.lineWidth=3; ctx.stroke();
-    fitText('على الباب: '+st.guest.name, W/2, gy2+34, 24, '#5a4a88', 'center', bwd-40);
+    ctx.fillStyle='#f3eefc'; rr(bxx, gy2, bwd, 128, 22); ctx.fill();
+    ctx.strokeStyle='rgba(120,90,170,.3)'; ctx.lineWidth=2.5; ctx.stroke();
+    fitText('على الباب: '+st.guest.name, W/2, gy2+34, 23, '#5a4a88', 'center', bwd-40);
     const hb = (bwd-36)/2;
-    ctx.fillStyle='#8ecf7a'; rr(bxx+12, gy2+62, hb, 58, 16); ctx.fill();
-    ctx.strokeStyle='#3f7a30'; ctx.lineWidth=3; ctx.stroke();
-    hit.rows.push({id:'home_host', x:bxx+12, y:gy2+62, w:hb, h:58});
-    fitText('استضفه (٢٠٠)', bxx+12+hb/2, gy2+91, 20, '#2c5220', 'center', hb-16);
-    ctx.fillStyle='#f2ddd6'; rr(bxx+24+hb, gy2+62, hb, 58, 16); ctx.fill();
-    ctx.strokeStyle='rgba(150,110,95,.5)'; ctx.lineWidth=3; ctx.stroke();
-    hit.rows.push({id:'home_decline', x:bxx+24+hb, y:gy2+62, w:hb, h:58});
-    fitText('اعتذره', bxx+24+hb+hb/2, gy2+91, 20, '#8a5a4a', 'center', hb-16);
+    ctx.fillStyle='#a9d79a'; rr(bxx+12, gy2+60, hb, 56, 16); ctx.fill();
+    ctx.strokeStyle='#4f8a40'; ctx.lineWidth=2.5; ctx.stroke();
+    hit.rows.push({id:'home_host', x:bxx+12, y:gy2+60, w:hb, h:56});
+    fitText('استضفه (٢٠٠)', bxx+12+hb/2, gy2+88, 20, '#2c5220', 'center', hb-16);
+    ctx.fillStyle='#f4e6e0'; rr(bxx+24+hb, gy2+60, hb, 56, 16); ctx.fill();
+    ctx.strokeStyle='rgba(150,110,95,.35)'; ctx.lineWidth=2.5; ctx.stroke();
+    hit.rows.push({id:'home_decline', x:bxx+24+hb, y:gy2+60, w:hb, h:56});
+    fitText('اعتذره', bxx+24+hb+hb/2, gy2+88, 20, '#8a5a4a', 'center', hb-16);
   } else {
-    text('مفيش ضيف على الباب دلوقتي', W/2, gy2+52, 19, '#8a7566');
+    text('مفيش ضيف على الباب دلوقتي', W/2, gy2+46, 18, '#a09488', 'center', 'normal');
   }
 }
 function drawStaffSheet(){
@@ -1969,9 +1925,15 @@ function drawWishSheet(){
 /* ---------- member sheet ---------- */
 function drawMemberSheet(){
   const m = ui.sel; if (!m) return;
-  const {bx,bw,by} = drawSheetFrame(m.name, 330, 820);
+  const {bx,bw,by} = drawSheetFrame(m.name, 380, 758);
   hit.rows.length = 0;
   const stg = stageOf(m.age);
+  if (!m.dead){
+    ctx.fillStyle='#f6eee4'; rr(bx+bw-146, by+22, 124, 36, 18); ctx.fill();
+    ctx.strokeStyle='rgba(140,110,85,.2)'; ctx.lineWidth=2; ctx.stroke();
+    text('زيّن الكارت', bx+bw-84, by+41, 16, '#8a6a4a');
+    hit.rows.push({id:'cust', x:bx+bw-146, y:by+22, w:124, h:36});
+  }
   const stat2 = memberStatus(m);
   if (stat2){
     ctx.font = 'bold 18px "Segoe UI", Tahoma, Arial, sans-serif';
@@ -2018,46 +1980,37 @@ function drawMemberSheet(){
   text('الدخل: '+fmt(rateOf(m))+' / ث', W/2, by+512, 21, '#7a5a1a');
   const isAdultish = ['adult','mid','old'].indexOf(stg.id)>=0;
   const single = !m.spouseId || isWidow(m);
-  const c = lvCost(m);
-  ctx.fillStyle = st.coins>=c ? '#a9dfc0' : '#ddd5c5'; rr(bx+56, by+532, bw-112, 56, 24); ctx.fill();
-  text('ترقية المستوى ('+fmt(c)+')', W/2, by+560, 24, '#2e5a40');
-  hit.rows.push({id:'lv', x:bx+56, y:by+532, w:bw-112, h:56});
-  const halfW = (bw-112-14)/2;
-  ctx.fillStyle = '#cdb8ec'; rr(bx+56, by+600, halfW, 54, 22); ctx.fill();
-  text(isAdultish ? (m.job?'غيّر الشغل':'اختار شغل') : 'الشغل للكبار', bx+56+halfW/2, by+627, 20, '#4a3a78');
-  if (isAdultish) hit.rows.push({id:'job', x:bx+56, y:by+600, w:halfW, h:54});
-  ctx.fillStyle = '#f5dfa8'; rr(bx+56+halfW+14, by+600, halfW, 54, 22); ctx.fill();
-  text('زيّن الكارت', bx+56+halfW+14+halfW/2, by+627, 20, '#7a5a1a');
-  hit.rows.push({id:'cust', x:bx+56+halfW+14, y:by+600, w:halfW, h:54});
-  if (isAdultish && single){
-    text(m.staySingle ? 'هيفضل عزاب على طول' : 'لسه أعزب', W/2, by+694, 20, '#8a7566', 'center', 'normal');
-  } else if (isAdultish && m.coupleId && babyBlock(m.coupleId)){
-    text(babyBlock(m.coupleId), W/2, by+694, 20, '#8a7566', 'center', 'normal');
-  } else if (isAdultish && m.coupleId){
-    const cost = babyCost(m.coupleId);
-    const ok = st.coins>=cost;
-    ctx.fillStyle = ok ? '#f7d6a8' : '#ddd5c5'; rr(bx+56, by+666, bw-112, 56, 24); ctx.fill();
-    text('خلفوا بيبي ('+fmt(cost)+')', W/2, by+696, 24, '#7a4a1a');
-    hit.rows.push({id:'baby', x:bx+56, y:by+666, w:bw-112, h:56});
-  } else if (!isAdultish){
-    text('هيكبر لوحده مع الوقت ♥', W/2, by+694, 20, '#8a7566', 'center', 'normal');
+  // one primary action for this person, then the quieter ones
+  let prim = null;
+  if (isAdultish && single && !m.staySingle) prim = { id:'marry', label:'يتجوز ♥', c1:'#f8d3de', c2:'#7a2e44' };
+  else if (isAdultish && m.coupleId && !babyBlock(m.coupleId)) prim = { id:'baby', label:'خلفوا بيبي ('+fmt(babyCost(m.coupleId))+')', c1:'#f8e3c4', c2:'#7a4a1a' };
+  const cy0 = by+536;
+  if (prim){
+    ctx.fillStyle=prim.c1; rr(bx+56, cy0, bw-112, 62, 26); ctx.fill();
+    ctx.strokeStyle='rgba(150,110,95,.18)'; ctx.lineWidth=2.5; ctx.stroke();
+    text(prim.label, W/2, cy0+32, 24, prim.c2);
+    hit.rows.push({id:prim.id, x:bx+56, y:cy0, w:bw-112, h:62});
   } else {
-    text('متجوز ♥', W/2, by+694, 20, '#b95d78', 'center', 'normal');
+    const msg = !isAdultish ? 'هيكبر لوحده مع الوقت' : (m.staySingle ? 'هيفضل عزاب على طول' : (m.coupleId ? (babyBlock(m.coupleId)||'متجوز ♥') : ''));
+    if (msg) text(msg, W/2, cy0+31, 20, '#9a8b80', 'center', 'normal');
   }
-  // choices: marry / stay single / die
-  const cy = by+732, cw3 = (bw-112-20)/3, cx0 = bx+56;
-  const canMarry = isAdultish && single;
-  ctx.fillStyle = canMarry ? '#f5b8c9' : '#e6ddd4'; rr(cx0, cy, cw3, 56, 20); ctx.fill();
-  text('يتجوز ♥', cx0+cw3/2, cy+29, 20, canMarry ? '#7a2e44' : '#a89a90');
-  if (canMarry) hit.rows.push({id:'marry', x:cx0, y:cy, w:cw3, h:56});
-  const sx3 = cx0+cw3+10;
-  ctx.fillStyle = m.staySingle ? '#cfe6f5' : '#e8f2fb'; rr(sx3, cy, cw3, 56, 20); ctx.fill();
-  text(m.staySingle ? 'هيفضل عزاب ✓' : 'يفضل عزاب', sx3+cw3/2, cy+29, 19, '#2e6a8a');
-  hit.rows.push({id:'single', x:sx3, y:cy, w:cw3, h:56});
-  const dx3 = sx3+cw3+10;
-  ctx.fillStyle = '#f2ddd6'; rr(dx3, cy, cw3, 56, 20); ctx.fill();
-  text('يموت', dx3+cw3/2, cy+29, 20, '#8a3a3a');
-  hit.rows.push({id:'dieask', x:dx3, y:cy, w:cw3, h:56});
+  // quiet row: level up and work
+  const ry2 = cy0+74, hw3 = (bw-112-14)/2;
+  const c = lvCost(m);
+  ctx.fillStyle = st.coins>=c ? '#d9ecdf' : '#ece7de'; rr(bx+56, ry2, hw3, 54, 22); ctx.fill();
+  fitText('ترقية ('+fmt(c)+')', bx+56+hw3/2, ry2+27, 20, st.coins>=c ? '#2e5a40' : '#8a8073', 'center', hw3-18);
+  hit.rows.push({id:'lv', x:bx+56, y:ry2, w:hw3, h:54});
+  ctx.fillStyle = '#e7e1f6'; rr(bx+56+hw3+14, ry2, hw3, 54, 22); ctx.fill();
+  fitText(isAdultish ? (m.job?'غيّر الشغل':'اختار شغل') : 'الشغل للكبار', bx+56+hw3+14+hw3/2, ry2+27, 20, isAdultish ? '#4a3a78' : '#a89a90', 'center', hw3-18);
+  if (isAdultish) hit.rows.push({id:'job', x:bx+56+hw3+14, y:ry2, w:hw3, h:54});
+  // last row: the choices that are not the main one
+  const ry3 = ry2+66, cw3 = (bw-112-20)/3, cx0 = bx + 56 + ((bw-112) - (cw3*2+10))/2;
+  ctx.fillStyle = m.staySingle ? '#e2f0f8' : '#f4f7fa'; rr(cx0, ry3, cw3, 50, 20); ctx.fill();
+  fitText(m.staySingle ? 'هيفضل عزاب ✓' : 'يفضل عزاب', cx0+cw3/2, ry3+26, 18, '#5a7a8a', 'center', cw3-14);
+  hit.rows.push({id:'single', x:cx0, y:ry3, w:cw3, h:50});
+  ctx.fillStyle = '#faf4f1'; rr(cx0+cw3+10, ry3, cw3, 50, 20); ctx.fill();
+  fitText('يموت', cx0+cw3+10+cw3/2, ry3+26, 18, '#a87a72', 'center', cw3-14);
+  hit.rows.push({id:'dieask', x:cx0+cw3+10, y:ry3, w:cw3, h:50});
 }
 function drawConfirmSheet(){
   const cf = ui.confirm; if (!cf){ closeSheet(); return; }
@@ -2167,7 +2120,7 @@ function drawShopSheet(){
   if (hn){
     text('وسّع البيت: '+hn.name, bx+bw-140, ry0+30, 24, '#4a3b32', 'right');
     text('ثروتك بتزيد مع كل توسيع', bx+bw-140, ry0+62, 18, '#8a7566', 'right', 'normal');
-    ctx.fillStyle = st.coins>=hn.price ? '#f5c85e' : '#ddd5c5'; rr(bx+40, ry0+30, 150, 44, 20); ctx.fill();
+    ctx.fillStyle = st.coins>=hn.price ? '#f7e8c4' : '#ece7de'; rr(bx+40, ry0+30, 150, 44, 20); ctx.fill();
     coinIcon(bx+60, ry0+52, 12); text(fmt(hn.price), bx+78, ry0+52, 19, '#7a5a1a', 'left');
     hit.rows.push({id:'house', x:bx+40, y:ry0+30, w:150, h:44});
   } else { text('أكبر بيت في اللعبة', bx+bw-140, ry0+40, 24, '#4a3b32', 'right'); text('مبروك!', bx+bw-140, ry0+70, 18, '#8a7566', 'right', 'normal'); }
@@ -2178,7 +2131,7 @@ function drawShopSheet(){
     ctx.fillStyle = owned ? '#e8e0d2' : '#fdf3e3'; rr(bx+18, ry, bw-36, 74, 18); ctx.fill();
     text(d.name, bx+bw-40, ry+26, 22, '#4a3b32', 'right');
     text(owned?'في الحوش':(d.desc||'بيزيّن البيت'), bx+bw-40, ry+52, 17, '#8a7566', 'right', 'normal');
-    ctx.fillStyle = owned ? '#c8bfae' : (st.coins>=d.price?'#f5c85e':'#ddd5c5');
+    ctx.fillStyle = owned ? '#e2dbcd' : (st.coins>=d.price?'#f7e8c4':'#ece7de');
     rr(bx+40, ry+18, 140, 40, 18); ctx.fill();
     if (owned) text('عندك', bx+110, ry+38, 19, '#7a5a1a');
     else { coinIcon(bx+58, ry+38, 11); text(fmt(d.price), bx+74, ry+38, 19, '#7a5a1a', 'left'); }
@@ -2193,7 +2146,7 @@ function drawShopSheet(){
     drawPortrait(fake, bx+bw-62, ry+37, 28, false);
     text(c.name, bx+bw-110, ry+24, 21, '#4a3b32', 'right');
     text(c.desc, bx+bw-110, ry+50, 16, '#8a7566', 'right', 'normal');
-    ctx.fillStyle = bal>=c.price ? '#f5c85e' : '#ddd5c5'; rr(bx+40, ry+18, 140, 40, 18); ctx.fill();
+    ctx.fillStyle = bal>=c.price ? '#f7e8c4' : '#ece7de'; rr(bx+40, ry+18, 140, 40, 18); ctx.fill();
     if (c.cur==='gems') gemIcon(bx+58, ry+38, 11); else crownIcon(bx+58, ry+38, 11);
     text(an(c.price), bx+74, ry+38, 19, '#7a5a1a', 'left');
     hit.rows.push({id:'char_'+c.id, x:bx+40, y:ry+18, w:140, h:40});
@@ -2265,7 +2218,7 @@ function drawPlotSheet(){
   text(an(sf.w)+' من '+an(v.need||0), bx+bw-44, hy+48, 17, '#8a7566', 'right', 'normal');
   if (lv && sf.w < (v.need||0)){
     const hc = hireCost(v.id);
-    ctx.fillStyle = st.coins>=hc ? '#f5c85e' : '#e8e0d2';
+    ctx.fillStyle = st.coins>=hc ? '#f7e8c4' : '#ece7de';
     rr(bx+40, hy+13, 170, 42, 18); ctx.fill();
     coinIcon(bx+62, hy+34, 11); fitText(fmt(hc), bx+78, hy+34, 19, '#7a5a1a', 'left', 96);
     hit.rows.push({id:'hirew', x:bx+40, y:hy+13, w:170, h:42});
@@ -2292,7 +2245,7 @@ function drawPlotSheet(){
   hit.rows.push({id:'setmgr', x:bx+40, y:my+13, w:120, h:42});
 
   const label = maxed ? 'آخر مستوى' : (lv ? 'طوّر بـ '+fmt(cost) : 'ابني بـ '+fmt(cost));
-  ctx.fillStyle = maxed ? '#ddd5c5' : (st.coins>=cost ? '#f5c85e' : '#e8e0d2');
+  ctx.fillStyle = maxed ? '#ece7de' : (st.coins>=cost ? '#f7e8c4' : '#f2ece2');
   rr(bx+56, by+556, bw-112, 62, 24); ctx.fill();
   text(label, W/2, by+587, 23, maxed ? '#7a6a5a' : '#7a5a1a');
   if (!maxed) hit.rows.push({id:'plotbuy', x:bx+56, y:by+556, w:bw-112, h:62});
@@ -2433,7 +2386,7 @@ function drawDecideSheet(){
     ctx.strokeStyle = ok ? 'rgba(120,90,70,.3)' : 'rgba(120,90,70,.16)'; ctx.lineWidth=3; ctx.stroke();
     text(o.name, px+bwi/2-26, ry+30, 25, ok?'#4a3b32':'#9a8f84', 'right');
     fitText(o.sub, px+bwi/2-26, ry+64, 16, '#8a7566', 'right', bwi-190);
-    ctx.fillStyle = ok ? '#f5c85e' : '#d8d0c0'; rr(px-bwi/2+22, ry+22, 142, 44, 20); ctx.fill();
+    ctx.fillStyle = ok ? '#f7e8c4' : '#ece7de'; rr(px-bwi/2+22, ry+22, 142, 44, 20); ctx.fill();
     text(costShown ? fmt(costShown) : 'مجاني', px-bwi/2+93, ry+45, 20, '#6a4a10');
     hit.rows.push({id:'dec_'+i, x:px-bwi/2, y:ry, w:bwi, h:88});
   });
@@ -2516,10 +2469,12 @@ function drawTreasureSheet(){
   }
 }
 function drawDepartedSheet(){
-  const {bx,bw,by} = drawSheetFrame('الإرث العائلي', 240, 760);
-  hit.rows.length = 0;
   const dead = st.members.filter(m=>m.dead).sort((a,b)=>(b.diedDay||0)-(a.diedDay||0));
-  if (!dead.length) text('الحمد لله، لسه مفيش حد راح', W/2, by+200, 21, '#8a7566', 'center', 'normal');
+  const n = Math.min(dead.length, 8);
+  const sh = Math.max(430, 200 + n*76 + 84);
+  const {bx,bw,by} = drawSheetFrame('الإرث العائلي', Math.max(170, 1092-sh), sh);
+  hit.rows.length = 0;
+  if (!dead.length) text('الحمد لله، لسه مفيش حد راح', W/2, by+180, 21, '#8a7566', 'center', 'normal');
   dead.slice(0,8).forEach((m,i)=>{
     const ry = by+92 + i*76;
     ctx.fillStyle='#efeaf4'; rr(bx+24, ry, bw-48, 66, 18); ctx.fill();
@@ -2530,6 +2485,16 @@ function drawDepartedSheet(){
     fitText('عاش '+an(m.age)+' سنة'+(sp ? ' · متجوز '+sp.name : ''), bx+bw-104, ry+50, 16, '#8a8090', 'right', bw-160);
   });
   if (dead.length>8) text('و '+an(dead.length-8)+' كمان', W/2, by+92+8*76+14, 17, '#8a8090', 'center', 'normal');
+  // the family treasure lives here, next to the people it came from
+  const ty = by + Math.max(200 + n*76, 300);
+  ctx.fillStyle='#fdf6e6'; rr(bx+24, ty, bw-48, 64, 18); ctx.fill();
+  ctx.strokeStyle='rgba(160,130,80,.28)'; ctx.lineWidth=2.5; ctx.stroke();
+  hit.rows.push({id:'dep_treasure', x:bx+24, y:ty, w:bw-48, h:64});
+  ctx.fillStyle='#efdcae'; rr(bx+bw-88, ty+18, 44, 28, 6); ctx.fill();
+  ctx.strokeStyle='#a8842c'; ctx.lineWidth=2; ctx.strokeRect(bx+bw-88, ty+18, 44, 28);
+  const trn = (st.treasures||[]).length;
+  text('كنز العيلة', bx+bw-104, ty+32, 22, '#8a6a2a', 'right');
+  fitText(trn ? an(trn)+' من '+an(TREASURES.length) : 'لسه فاضي', bx+40, ty+32, 17, '#a89478', 'left', 200);
 }
 function drawCustomSheet(){
   const m = ui.sel; if (!m) return;
@@ -2666,6 +2631,7 @@ function doRow(id, x, y){
   if (id==='jobprev'){ ui.jobPage=(ui.jobPage||0)-1; sfx('tap'); return; }
   if (id==='jobnext'){ ui.jobPage=(ui.jobPage||0)+1; sfx('tap'); return; }
   if (id==='departed'){ openSheet('departed'); return; }
+  if (id==='dep_treasure'){ openSheet('treasure'); return; }
   if (id==='resetask'){ openSheet('reset'); return; }
   if (id==='resetno'){ openSheet('set'); return; }
   if (id==='resetgo'){ freshRun(); return; }
